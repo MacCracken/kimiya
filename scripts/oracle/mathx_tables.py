@@ -787,14 +787,17 @@ def _hex(x):
     return f"0x{bits(x):016X}"
 
 
-def _table(name, words, comment, per_line=4):
+def _table(name, words, comment):
+    """One table as a `const` string literal (2.0.2): the 64-bit words little-endian, every byte a `\\xHH` escape, on
+    one line. The name is the literal's address: a const has no storage, so the compiler stores the bytes once
+    however many identical copies a program holds (each vendor's renamed one included), counts none of them as
+    static data, and refuses `&NAME`. Lint's `#skip-lint` exempts the line from the 120-column limit; Cyrius has no
+    string continuation, and a literal split over lines would hold the newlines."""
+    assert all(0 <= w < 1 << 64 for w in words)
+    data = b"".join(struct.pack("<Q", w) for w in words)
     out = [f"# {line}" if line else "#" for line in comment]
-    out.append(f"var {name}: i64[{len(words)}] = {{")
-    for i in range(0, len(words), per_line):
-        chunk = words[i:i + per_line]
-        sep = "," if i + per_line < len(words) else ""
-        out.append("    " + ", ".join(chunk) + sep)
-    out.append("};")
+    out.append(f"# {len(data):,} bytes: {len(words):,} little-endian 64-bit words, word i = load64({name} + 8·i).")
+    out.append(f"const {name} = \"" + "".join(f"\\x{b:02X}" for b in data) + "\";   #skip-lint")
     out.append("")
     return out
 
@@ -834,18 +837,24 @@ def render():
         "# rationals. Do not edit.",
         "# Regenerate: python3 -I scripts/oracle/mathx_tables.py   (--check verifies this file is current)",
         "#",
-        "# Every value is an IEEE-754 binary64 bit pattern, in an i64 table (read with load64) or an i64 global,",
-        "# assigned to an f64 local (a hex literal in an f64 initialiser would be an integer). A multi-word entry",
-        "# is a value split into doubles, each the nearest double to what the previous ones leave: a + b + c is",
-        "# the value to about 2^(-53·k) relative. ADR 0006; the error analysis is in src/mathx.cyr.",
+        "# Every value is an IEEE-754 binary64 bit pattern (the 2/π and C·2^-75 words: a 32-bit word), in a table",
+        "# or an i64 global, assigned to an f64 local (a hex literal in an f64 initialiser would be an integer). A",
+        "# multi-word entry is a value split into doubles, each the nearest double to what the previous ones leave:",
+        "# a + b + c is the value to about 2^(-53·k) relative. ADR 0006; the error analysis is in src/mathx.cyr.",
+        "#",
+        "# A table is a `const` string literal (2.0.2): its 64-bit words little-endian, read with load64(NAME + 8·i).",
+        "# The name is the literal's address and has no storage: no `&` (the compiler refuses it), nothing writes it,",
+        "# and it is valid before any top-level code runs. The compiler stores identical literals once and counts",
+        "# none as static data, so the copies vendors make (docs/architecture/001-vendored-mathx.md) cost the bytes of",
+        "# one. Each literal is one line, `#skip-lint` for lint's column limit; vendors copy it byte for byte.",
         "",
     ]
-    L += _table("_KM_CR_EXP_T", [_hex(v) for row in et for v in row], [
+    L += _table("_KM_CR_EXP_T", [bits(v) for row in et for v in row], [
         "2^(j/512) for j = 0 … 511, four words per j at index 4j: A_j (rounded to 26 significant bits,",
         "so A_j·r1 is exact for a 27-bit r1), then B_j, C_j and D_j (each the nearest double to the rest).",
         "The fast path reads A_j + B_j (2^(j/512) to 2^-79), the accurate path all four (to 2^-180).",
         "Row 0 is (1, 0, 0, 0).",
-    ], per_line=4)
+    ])
     L += _scalars("EXP_", ek, EXP_K_ORDER, [
         "exp / exp10 reduction: x = (512·E + j)·ln2/512 + r. INVLN2N = 512/ln 2 rounded; ln2/512 =",
         "L1 + L2 + L3 + L4 (L1 at 33 bits, so K·L1 is exact for |K| < 2^20). P3 … P5: 1/6, 1/24, 1/120,",
@@ -855,24 +864,24 @@ def render():
     L += _scalars("EXPM1_", dict(zip(EXPM1_ORDER, expm1_poly())), EXPM1_ORDER, [
         "Q3 … Q9 = 1/3!, …, 1/9!: expm1's small-|x| fast path, x + x²/2 + x³·(Q3 + x·Q4 + … + x⁶·Q9).",
     ])
-    L += _table("_KM_CR_EXP_ACC", [_hex(v) for row in exp_acc() for v in row], [
+    L += _table("_KM_CR_EXP_ACC", [bits(v) for row in exp_acc() for v in row], [
         "1/k! for k = 2 … 17 as triple-doubles (index 3·(k − 2)): the accurate paths' Taylor series of",
         "exp(r) − 1 and expm1(x).",
-    ], per_line=3)
-    L += _table("_KM_CR_LN_T", [_hex(v) for row in lt for v in row], [
+    ])
+    L += _table("_KM_CR_LN_T", [bits(v) for row in lt for v in row], [
         "ln: x = 2^E·m, m in [0.74951171875, 1.4990234375), j = the 9 bits of bits(x) − 0x3FE7FC0000000000",
         "below the exponent field. Four words per j at index 4j: c_j ≈ 1/m on interval j (a multiple of",
         "2^-9 if c_j > 1, of 2^-10 if c_j < 1, so r = m·c_j − 1 is exact and |r| < 2^-9), then",
         "−ln(c_j) as a triple-double. Interval 256 holds m = 1: c = 1, −ln c = 0.",
-    ], per_line=4)
+    ])
     L += _scalars("LN_", lk, LN_K_ORDER, [
         "ln 2 = LN2H + LN2M + LN2L (LN2H at 42 bits, so E·LN2H is exact for |E| < 2^11). C3 … C8: the",
         "Taylor coefficients 1/3, −1/4, 1/5, −1/6, 1/7, −1/8 of log1p(r) − r + r²/2. 1/ln 10 = IVH + IVM +",
         "IVL, and IVH = IVH1 + IVH2 (26 + 27 bits).",
     ])
-    L += _table("_KM_CR_LN_ACC", [_hex(v) for row in ln_acc() for v in row], [
+    L += _table("_KM_CR_LN_ACC", [bits(v) for row in ln_acc() for v in row], [
         "(−1)^(k+1)/k for k = 2 … 16 as triple-doubles (index 3·(k − 2)): the accurate log1p series.",
-    ], per_line=3)
+    ])
     lim_d = {k: _m_of_bits(v) for k, v in lim.items()}
     L += _scalars("", lim_d, LIM_ORDER, [
         "Thresholds, each the last double before the result changes (bisection over bit patterns with",
@@ -881,12 +890,12 @@ def render():
         "EXPM1_OVF the largest x with expm1(x) finite, EXPM1_M1 the most negative x with expm1(x) > −1.",
     ])
     reduction_worst_case()
-    L += _table("_KM_CR_SC_T", [_hex(v) for row in sc_table() for v in row], [
+    L += _table("_KM_CR_SC_T", [bits(v) for row in sc_table() for v in row], [
         "sin and cos (M4a): sin(i/256) then cos(i/256) for i = 0 … 201, eight words per i at index 8i, each",
         "value split A (26 significant bits, so A·t1 is exact for a 27-bit t1) + B + C + D, each the nearest",
         "double to the rest. The fast paths read A + B (to 2^-78), the accurate paths all four (to 2^-180).",
         "|r| ≤ π/4 + 2^-30 after the π/2 reduction, so |round(256·r)| ≤ 201. Row 0 is (0, 0, 0, 0, 1, 0, 0, 0).",
-    ], per_line=4)
+    ])
     L += _scalars("SC_", sc_consts(), SC_K_ORDER, [
         "π/2 = P1 + P2 + P3 + P4 + P5 (Cody–Waite: P1 and P2 at 33 bits, so k·P1 and k·P2 are exact for",
         "|k| < 2^20; |P2| < 2^-32, |P3| < 2^-65, the rest below 2^-225), INVPIO2 = 2/π rounded; π =",
@@ -894,18 +903,18 @@ def render():
         "rounded. S3 … S7 (−1/6, 1/120, −1/5040) and C4, C6 (1/24, −1/720): the fast sin and cos",
         "polynomials; A3 … A9 (−1/3, 1/5, −1/7, 1/9): the fast atan polynomial.",
     ])
-    L += _table("_KM_CR_TWOPI", [f"0x{w:08X}" for w in twopi_words()], [
+    L += _table("_KM_CR_TWOPI", twopi_words(), [
         "The bits of 2/π for Payne–Hanek reduction, 32 per word after 64 zero bits: word w holds bits",
         "32w − 63 … 32w − 32 of 2/π (bit j weighs 2^-j), the first bit in the word's bit 31. 1,344 bits",
         "from MPFR at 1600 bits, checked against Machin's formula in integers; |x| < 2^1024 reads bits",
         "up to 1,280 (words 32 … 41).",
-    ], per_line=4)
-    L += _table("_KM_CR_ATAN_T", [_hex(v) for row in atan_table() for v in row], [
+    ])
+    L += _table("_KM_CR_ATAN_T", [bits(v) for row in atan_table() for v in row], [
         "atan(j/256) for j = 0 … 256 as triple-doubles (index 3j): the atan2 and acos table.",
-    ], per_line=3)
-    L += _table("_KM_CR_ATAN_ACC", [_hex(v) for row in atan_acc() for v in row], [
+    ])
+    L += _table("_KM_CR_ATAN_ACC", [bits(v) for row in atan_acc() for v in row], [
         "(−1)^k/(2k + 1) for k = 1 … 8 as triple-doubles (index 3·(k − 1)): the accurate atan series.",
-    ], per_line=3)
+    ])
     r6, d6, q6 = root6_2()
     import math
     L += _scalars("ROOT6_2_", r6, ["H", "M", "L"], [
@@ -920,12 +929,12 @@ def render():
     ])
     uxl = ux_limits()
     for name, sel, what in (("_KM_CR_EXPUX_C", 0, "512/ln 2"), ("_KM_CR_EXP10UX_C", 1, "512·log2 10")):
-        L += _table(name, [f"0x{w:08X}" for w in uxc_words(sel)], [
+        L += _table(name, uxc_words(sel), [
             f"The bits of C·2^-75, C = {what}, for the unbounded e^x and 10^x (the overflow audit's B10a:",
             "_km_expux_reduce), 32 per word: word w holds bits 32w + 1 … 32w + 32 (bit j weighs 2^-j), the first",
             "in the word's bit 31; C < 2^11, so words 0 and 1 are 0. 384 bits from MPFR at 1600 bits, checked",
             "against the integer series of ln 2 and ln 10; |x| < 2^62 reads words up to 10.",
-        ], per_line=4)
+        ])
     L += _scalars("EXPUX_", {**uxln2(), **uxc_td(0), "OVF": uxl["EXPUX_OVF"], "UNF": uxl["EXPUX_UNF"]},
                   ["LH", "LM", "LL", "CH", "CM", "CL", "OVF", "UNF"], [
         "ln2/512 = LH + LM + LL and 512/ln 2 = CH + CM + CL, normalised triple-doubles to 2^-158 (the reductions",

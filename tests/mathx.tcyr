@@ -2440,6 +2440,437 @@ fn _t_cyrius_201_scale_guards() {
     assert(m1 == 0x0010000000000000 && ee1 == 0 - 1126, "_km_f64_int(2^-1074) = 2^52·2^-1126");
 }
 
+# ── 2.0.2: a signaling NaN argument gives a quiet NaN ──────────────────────────────────────────────────────────────
+#
+# IEEE 754-2019 §6.2: an operation on a signaling NaN delivers a quiet NaN. Every NaN branch of src/mathx.cyr returns
+# x + x, or x + y for pow, atan2 and x·2^y: the NaN quieted, its sign and payload kept (glibc's bits). pow(sNaN, ±0) and
+# pow(+1, sNaN) give a quiet NaN too, since §9.2.1's 1 is for a quiet NaN. These rows compare every bit, the payload and
+# the quiet bit 2^51 included, which assert_bits_eq's class-A rule (any NaN matches any NaN) would not. Where both
+# operands are NaN, which one x + y keeps is the target's rule (x86 the first operand, aarch64 the first signaling
+# one), so those rows (expected 0) check only that the result is a quiet NaN.
+
+# 1 if bits is a quiet NaN: exponent all ones, quiet bit 2^51 set.
+#must_use
+fn is_qnan(bits): i64 {
+    if ((bits & 0x7FF8000000000000) == 0x7FF8000000000000) { return 1; }
+    return 0;
+}
+
+# got is exactly want, or for want = 0 any quiet NaN.
+fn assert_nan_bits(got, want, name) {
+    var ok = 0;
+    if (want == 0) {
+        ok = is_qnan(got);
+    } else {
+        if (got == want) { ok = 1; }
+    }
+    if (ok != 1) { ulp_print_pair(got, want); }
+    assert(ok, name);
+}
+
+# (argument, expected) for the one-argument functions.
+var _T_SNAN1: i64[6] = {
+    0x7FF0000000000001, 0x7FF8000000000001,     # the smallest signaling payload, quieted
+    0xFFF4000000000ABC, 0xFFFC000000000ABC,     # negative, a high payload bit: sign and payload kept
+    0x7FF8000000000123, 0x7FF8000000000123      # a quiet NaN comes back as it is
+};
+
+# pow: (x, y, expected).
+var _T_SNAN_POW: i64[42] = {
+    0x7FF0000000000001, 0x0000000000000000, 0x7FF8000000000001,   # pow(sNaN, +0): quiet, not 1
+    0x7FF0000000000001, 0x8000000000000000, 0x7FF8000000000001,   # pow(sNaN, -0)
+    0x3FF0000000000000, 0x7FF0000000000001, 0x7FF8000000000001,   # pow(+1, sNaN): quiet, not 1
+    0xFFF4000000000ABC, 0x3FF0000000000000, 0xFFFC000000000ABC,   # pow(-sNaN, 1): sign and payload kept
+    0x4000000000000000, 0xFFF4000000000ABC, 0xFFFC000000000ABC,   # pow(2, -sNaN)
+    0xBFF0000000000000, 0x7FF0000000000001, 0x7FF8000000000001,   # pow(-1, sNaN)
+    0x7FF0000000000001, 0x7FF0000000000000, 0x7FF8000000000001,   # pow(sNaN, +inf)
+    0x0000000000000000, 0x7FF0000000000001, 0x7FF8000000000001,   # pow(+0, sNaN)
+    0x7FF8000000000123, 0x0000000000000000, 0x3FF0000000000000,   # pow(qNaN, +0) = 1, as before
+    0x3FF0000000000000, 0x7FF8000000000123, 0x3FF0000000000000,   # pow(+1, qNaN) = 1, as before
+    0x7FF8000000000123, 0x4000000000000000, 0x7FF8000000000123,   # pow(qNaN, 2): x
+    0x7FF0000000000001, 0x7FF8000000000123, 0,                     # two NaNs: a quiet NaN
+    0x7FF8000000000123, 0x7FF0000000000001, 0,
+    0x7FF0000000000001, 0xFFF4000000000ABC, 0
+};
+
+# atan2: (y, x, expected).
+var _T_SNAN_ATAN2: i64[21] = {
+    0x7FF0000000000001, 0x3FF0000000000000, 0x7FF8000000000001,   # atan2(sNaN, 1)
+    0x3FF0000000000000, 0xFFF4000000000ABC, 0xFFFC000000000ABC,   # atan2(1, -sNaN)
+    0x7FF0000000000001, 0x0000000000000000, 0x7FF8000000000001,   # atan2(sNaN, +0)
+    0x0000000000000000, 0x7FF0000000000001, 0x7FF8000000000001,   # atan2(+0, sNaN)
+    0x7FF0000000000001, 0xFFF0000000000000, 0x7FF8000000000001,   # atan2(sNaN, -inf)
+    0x7FF8000000000123, 0x3FF0000000000000, 0x7FF8000000000123,   # atan2(qNaN, 1): y
+    0x7FF0000000000001, 0x7FF0000000000002, 0                      # two NaNs: a quiet NaN
+};
+
+# x·2^y: (x, y, expected).
+var _T_SNAN_E2S: i64[15] = {
+    0x7FF0000000000001, 0x4008000000000000, 0x7FF8000000000001,   # sNaN·2^3
+    0x4008000000000000, 0x7FF0000000000001, 0x7FF8000000000001,   # 3·2^sNaN
+    0x0000000000000000, 0xFFF4000000000ABC, 0xFFFC000000000ABC,   # 0·2^-sNaN
+    0x7FF0000000000001, 0x7FF0000000000000, 0x7FF8000000000001,   # sNaN·2^inf
+    0x7FF0000000000001, 0x7FF8000000000123, 0                      # two NaNs: a quiet NaN
+};
+
+fn _t_cyrius_202_snan() {
+    test_group("cyrius_202_snan (IEEE 754-2019 §6.2)");
+    var k = 0;
+    while (k < 3) {
+        var x: f64 = from_bits(load64(&_T_SNAN1 + 16 * k));
+        var want = load64(&_T_SNAN1 + 16 * k + 8);
+        var fid = 0;
+        while (fid < 5) {                          # exp, exp10, expm1, ln, log10
+            var a: f64 = cr(fid, 0, x);
+            assert_nan_bits(a, want, "NaN in: exp, exp10, expm1, ln, log10");
+            var b: f64 = cr(fid, 1, x);
+            assert_nan_bits(b, want, "NaN in: their accurate paths");
+            var c, oc = crf(fid, x);
+            if (oc == 1) { assert_nan_bits(c, want, "NaN in: their fast paths"); }
+            fid = fid + 1;
+        }
+        fid = 0;
+        while (fid < 3) {                          # sin, cos, acos
+            var d: f64 = tri(fid, 0, x);
+            assert_nan_bits(d, want, "NaN in: sin, cos, acos");
+            var e: f64 = tri(fid, 1, x);
+            assert_nan_bits(e, want, "NaN in: their accurate paths");
+            var f, of = trif(fid, x);
+            if (of == 1) { assert_nan_bits(f, want, "NaN in: their fast paths"); }
+            fid = fid + 1;
+        }
+        var s1, c1 = _km_cr_sincos(x);
+        assert_nan_bits(s1, want, "NaN in: sincos sin");
+        assert_nan_bits(c1, want, "NaN in: sincos cos");
+        var s2, c2, o2 = _km_cr_sincos_fast(x);
+        if (o2 == 1) {
+            assert_nan_bits(s2, want, "NaN in: sincos_fast sin");
+            assert_nan_bits(c2, want, "NaN in: sincos_fast cos");
+        }
+        var s3, c3 = _km_cr_sincos_acc(x);
+        assert_nan_bits(s3, want, "NaN in: sincos_acc sin");
+        assert_nan_bits(c3, want, "NaN in: sincos_acc cos");
+        var h1: f64 = _km_cr_hundredth_div(x);
+        assert_nan_bits(h1, want, "NaN in: 1/(100x)");
+        var h2: f64 = _km_cr_hundredth_div_acc(x);
+        assert_nan_bits(h2, want, "NaN in: 1/(100x) accurate path");
+        var r6: f64 = _km_cr_sixth_root2_mul(x);
+        assert_nan_bits(r6, want, "NaN in: x·2^(1/6)");
+        var sg: f64 = _km_signum(x);
+        assert_nan_bits(sg, want, "NaN in: signum");
+        var xe = 0;
+        while (xe <= 100) {                        # the first tier inline (0) and the general one (100)
+            var u0, ue0 = _km_cr_exp_ux(x, xe);
+            assert_nan_bits(u0, want, "NaN in: exp_ux");
+            var u1, ue1 = _km_cr_exp_ux_acc(x, xe);
+            assert_nan_bits(u1, want, "NaN in: exp_ux accurate path");
+            var u2, ue2 = _km_cr_expm1_ux(x, xe);
+            assert_nan_bits(u2, want, "NaN in: expm1_ux");
+            var u3, ue3 = _km_cr_expm1_ux_acc(x, xe);
+            assert_nan_bits(u3, want, "NaN in: expm1_ux accurate path");
+            var u4, ue4 = _km_cr_exp10_ux(x, xe);
+            assert_nan_bits(u4, want, "NaN in: exp10_ux");
+            var u5, ue5 = _km_cr_exp10_ux_acc(x, xe);
+            assert_nan_bits(u5, want, "NaN in: exp10_ux accurate path");
+            xe = xe + 100;
+        }
+        k = k + 1;
+    }
+    k = 0;
+    while (k < 14) {
+        var px: f64 = from_bits(load64(&_T_SNAN_POW + 24 * k));
+        var py: f64 = from_bits(load64(&_T_SNAN_POW + 24 * k + 8));
+        var pw = load64(&_T_SNAN_POW + 24 * k + 16);
+        var p1: f64 = _km_cr_pow(px, py);
+        assert_nan_bits(p1, pw, "NaN in: pow");
+        var p2, op2 = _km_cr_pow_fast(px, py);
+        if (op2 == 1) { assert_nan_bits(p2, pw, "NaN in: pow fast path"); }
+        var p3: f64 = _km_cr_pow_acc(px, py);
+        assert_nan_bits(p3, pw, "NaN in: pow accurate path");
+        k = k + 1;
+    }
+    k = 0;
+    while (k < 7) {
+        var ay: f64 = from_bits(load64(&_T_SNAN_ATAN2 + 24 * k));
+        var ax: f64 = from_bits(load64(&_T_SNAN_ATAN2 + 24 * k + 8));
+        var aw = load64(&_T_SNAN_ATAN2 + 24 * k + 16);
+        var a1: f64 = _km_cr_atan2(ay, ax);
+        assert_nan_bits(a1, aw, "NaN in: atan2");
+        var a2, oa2 = _km_cr_atan2_fast(ay, ax);
+        if (oa2 == 1) { assert_nan_bits(a2, aw, "NaN in: atan2 fast path"); }
+        var a3: f64 = _km_cr_atan2_acc(ay, ax);
+        assert_nan_bits(a3, aw, "NaN in: atan2 accurate path");
+        k = k + 1;
+    }
+    k = 0;
+    while (k < 5) {
+        var ex: f64 = from_bits(load64(&_T_SNAN_E2S + 24 * k));
+        var ey: f64 = from_bits(load64(&_T_SNAN_E2S + 24 * k + 8));
+        var ew = load64(&_T_SNAN_E2S + 24 * k + 16);
+        var e1: f64 = _km_cr_exp2_scaled(ex, ey);
+        assert_nan_bits(e1, ew, "NaN in: x·2^y");
+        var e2, oe2 = _km_cr_exp2_scaled_fast(ex, ey);
+        if (oe2 == 1) { assert_nan_bits(e2, ew, "NaN in: x·2^y fast path"); }
+        var e3: f64 = _km_cr_exp2_scaled_acc(ex, ey);
+        assert_nan_bits(e3, ew, "NaN in: x·2^y accurate path");
+        k = k + 1;
+    }
+}
+
+# ── 2.0.2: the vendored surface (docs/architecture/001-vendored-mathx.md) ─────────────────────────────────────────────
+#
+# bhava and the libraries beside it vendor kimiya's correctly rounded set by name from a tag: the public entry points
+# exp, expm1, ln, log10, pow, sin, cos, sincos, atan2 and acos with their _fast and _acc paths, and the internals their
+# own code calls (bhava's binary32 tie-break: _km_exp_acc_core, _km_cr_pow2, _km_ln_acc_td, _km_pow_exact,
+# _km_td_mul_d; jantu's, sharira's and pramana's: _km_two_sum, _km_fast_two_sum, _km_two_prod, _km_td_add, _km_rn3,
+# _km_frexp, _km_exp_core, _km_ln_core, _km_sc_reduce_acc, _km_sc_acc_td, _km_atan_acc_td, _km_acos_acc_td). Each is
+# called here by name, so a rename fails this suite before it reaches a vendor; the internals' contract (a triple-double
+# at `out`, its leading word first, within 2^-135 of the value) is checked against MPFR's 400-bit values split into
+# three doubles as scripts/oracle/mathx_tables.py splits them.
+
+# (h, m, l) is (r0, r1, r2)'s value within 2^-135·|r0|, its words in decreasing order: |m| ≤ 2^-52·|h| and
+# |l| ≤ 2^-52·|m| (each a two-sum's error term). The word differences are exact or far below the bound here.
+fn assert_td(h: f64, m: f64, l: f64, r0b, r1b, r2b, name) {
+    var r0: f64 = from_bits(r0b);
+    var r1: f64 = from_bits(r1b);
+    var r2: f64 = from_bits(r2b);
+    var d0: f64 = h - r0;
+    var d1: f64 = m - r1;
+    var d2: f64 = l - r2;
+    var err: f64 = (d0 + d1) + d2;
+    var ae: f64 = f64_abs(err);
+    var ar: f64 = f64_abs(r0);
+    var b135: f64 = 0x3780000000000000;            # 2^-135
+    var lim: f64 = ar * b135;
+    if (ae > lim) { ulp_print_pair(h, r0b); }
+    assert(ae <= lim, name);
+    var u52: f64 = 0x3CB0000000000000;             # 2^-52
+    var ah: f64 = f64_abs(h);
+    var am: f64 = f64_abs(m);
+    var al: f64 = f64_abs(l);
+    var lm: f64 = ah * u52;
+    var ll: f64 = am * u52;
+    assert(am <= lm && al <= ll, "triple-double words in decreasing order");
+}
+
+# The public roots: (id, argument x, argument y, expected), MPFR's correctly rounded value, by id 0 exp, 1 ln, 2 pow,
+# 3 sin, 4 cos, 5 expm1, 6 log10, 7 atan2(x, y), 8 acos (y unused but for pow and atan2).
+var _T_SURFACE: i64[56] = {
+    0, 0x3FF0000000000000, 0, 0x4005BF0A8B145769,                  # exp(1) = e
+    0, 0xC00C000000000000, 0, 0x3F9EEC1018E4FF66,                  # exp(-3.5)
+    1, 0x4000000000000000, 0, 0x3FE62E42FEFA39EF,                  # ln 2
+    1, 0x4024000000000000, 0, 0x40026BB1BBB55516,                  # ln 10
+    2, 0x4000000000000000, 0x3FE0000000000000, 0x3FF6A09E667F3BCD, # pow(2, 0.5) = √2
+    2, 0x4024000000000000, 0x3FD3333333333333, 0x3FFFEC982D5BB8AF, # pow(10, 0.3)
+    3, 0x3FF0000000000000, 0, 0x3FEAED548F090CEE,                  # sin 1
+    3, 0x4024000000000000, 0, 0xBFE1689EF5F34F52,                  # sin 10
+    4, 0x3FF0000000000000, 0, 0x3FE14A280FB5068C,                  # cos 1
+    4, 0x4024000000000000, 0, 0xBFEAD9AC890C6B1F,                  # cos 10
+    5, 0x3FE0000000000000, 0, 0x3FE4C2531C3C0D38,                  # expm1(0.5)
+    6, 0x4000000000000000, 0, 0x3FD34413509F79FF,                  # log10 2
+    7, 0x3FF0000000000000, 0x4000000000000000, 0x3FDDAC670561BB4F, # atan2(1, 2)
+    8, 0x3FD3333333333333, 0, 0x3FF441F5ECBEEF59                   # acos(0.3)
+};
+
+fn _t_cyrius_202_vendored_surface() {
+    test_group("cyrius_202_vendored_surface (docs/architecture/001-vendored-mathx.md)");
+    # The public entry points, each with its _fast and _acc path.
+    var k = 0;
+    while (k < 14) {
+        var fid = load64(&_T_SURFACE + 32 * k);
+        var x: f64 = from_bits(load64(&_T_SURFACE + 32 * k + 8));
+        var y: f64 = from_bits(load64(&_T_SURFACE + 32 * k + 16));
+        var want = load64(&_T_SURFACE + 32 * k + 24);
+        var r: f64 = 0.0;
+        var rf: f64 = 0.0;
+        var ok = 0;
+        var ra: f64 = 0.0;
+        if (fid == 0) {
+            r = _km_cr_exp(x);
+            var f0, o0 = _km_cr_exp_fast(x);
+            rf = f0;
+            ok = o0;
+            ra = _km_cr_exp_acc(x);
+        }
+        if (fid == 1) {
+            r = _km_cr_ln(x);
+            var f1, o1 = _km_cr_ln_fast(x);
+            rf = f1;
+            ok = o1;
+            ra = _km_cr_ln_acc(x);
+        }
+        if (fid == 2) {
+            r = _km_cr_pow(x, y);
+            var f2, o2 = _km_cr_pow_fast(x, y);
+            rf = f2;
+            ok = o2;
+            ra = _km_cr_pow_acc(x, y);
+        }
+        if (fid == 3) {
+            r = _km_cr_sin(x);
+            var f3, o3 = _km_cr_sin_fast(x);
+            rf = f3;
+            ok = o3;
+            ra = _km_cr_sin_acc(x);
+        }
+        if (fid == 4) {
+            r = _km_cr_cos(x);
+            var f4, o4 = _km_cr_cos_fast(x);
+            rf = f4;
+            ok = o4;
+            ra = _km_cr_cos_acc(x);
+        }
+        if (fid == 5) {
+            r = _km_cr_expm1(x);
+            var f5, o5 = _km_cr_expm1_fast(x);
+            rf = f5;
+            ok = o5;
+            ra = _km_cr_expm1_acc(x);
+        }
+        if (fid == 6) {
+            r = _km_cr_log10(x);
+            var f6, o6 = _km_cr_log10_fast(x);
+            rf = f6;
+            ok = o6;
+            ra = _km_cr_log10_acc(x);
+        }
+        if (fid == 7) {
+            r = _km_cr_atan2(x, y);
+            var f7, o7 = _km_cr_atan2_fast(x, y);
+            rf = f7;
+            ok = o7;
+            ra = _km_cr_atan2_acc(x, y);
+        }
+        if (fid == 8) {
+            r = _km_cr_acos(x);
+            var f8, o8 = _km_cr_acos_fast(x);
+            rf = f8;
+            ok = o8;
+            ra = _km_cr_acos_acc(x);
+        }
+        assert_nan_bits(r, want, "a vendored root, by name");
+        if (ok == 1) { assert_nan_bits(rf, want, "its _fast path"); }
+        assert_nan_bits(ra, want, "its _acc path");
+        k = k + 1;
+    }
+    # _km_cr_pow2(e) = 2^e for −1022 ≤ e ≤ 1023.
+    var q0: f64 = _km_cr_pow2(0);
+    assert_nan_bits(q0, 0x3FF0000000000000, "_km_cr_pow2(0) = 1");
+    var q1: f64 = _km_cr_pow2(0 - 1022);
+    assert_nan_bits(q1, 0x0010000000000000, "_km_cr_pow2(-1022) = 2^-1022");
+    var q2: f64 = _km_cr_pow2(1023);
+    assert_nan_bits(q2, 0x7FE0000000000000, "_km_cr_pow2(1023) = 2^1023");
+    # _km_ln_acc_td(x, out): ln x as a triple-double at out[0..2].
+    var lb: f64[3];
+    _km_ln_acc_td(2.0, &lb);
+    assert_td(lb[0], lb[1], lb[2], 0x3FE62E42FEFA39EF, 0x3C7ABC9E3B39803F, 0x3907B57A079A1934, "_km_ln_acc_td(2)");
+    _km_ln_acc_td(10.0, &lb);
+    assert_td(lb[0], lb[1], lb[2], 0x40026BB1BBB55516, 0xBCAF48AD494EA3E9, 0xB949EBAE3AE0260C, "_km_ln_acc_td(10)");
+    _km_ln_acc_td(0.75, &lb);
+    assert_td(lb[0], lb[1], lb[2], 0xBFD269621134DB92, 0xBC7E0EFADD9DB02B, 0x39163D5CF0B6F233, "_km_ln_acc_td(0.75)");
+    # _km_td_mul_d(a0, a1, a2, d): the triple-double times a double. ln 2 · 3 = ln 8.
+    var l20: f64 = from_bits(0x3FE62E42FEFA39EF);
+    var l21: f64 = from_bits(0x3C7ABC9E3B39803F);
+    var l22: f64 = from_bits(0x3907B57A079A1934);
+    var t0, t1, t2 = _km_td_mul_d(l20, l21, l22, 3.0);
+    assert_td(t0, t1, t2, 0x4000A2B23F3BAB73, 0x3CAA06BB56359018, 0xB9438DF91E931B46, "_km_td_mul_d(ln 2, 3) = ln 8");
+    # _km_exp_acc_core(y0, y1, y2, out): e^y = 2^E·(out[0] + out[1] + out[2]), E returned. e^(ln 10) = 2^3·1.25 and
+    # e^(ln 2) = 2^1·1, to the ln triple-doubles' own 2^-158.
+    var eb: f64[3];
+    var l10h: f64 = from_bits(0x40026BB1BBB55516);
+    var l10m: f64 = from_bits(0xBCAF48AD494EA3E9);
+    var l10l: f64 = from_bits(0xB949EBAE3AE0260C);
+    var e10 = _km_exp_acc_core(l10h, l10m, l10l, &eb);
+    assert(e10 == 3, "_km_exp_acc_core(ln 10): E = 3");
+    assert_td(eb[0], eb[1], eb[2], 0x3FF4000000000000, 0, 0, "_km_exp_acc_core(ln 10) = 2^3·1.25");
+    var e2 = _km_exp_acc_core(l20, l21, l22, &eb);
+    assert(e2 == 1, "_km_exp_acc_core(ln 2): E = 1");
+    assert_td(eb[0], eb[1], eb[2], 0x3FF0000000000000, 0, 0, "_km_exp_acc_core(ln 2) = 2^1·1");
+    # _km_pow_exact(ax, y): (1, RN(ax^y)) when ax^y is exact or a midpoint, else (0, ·).
+    var fa, ra = _km_pow_exact(4.0, 0.5);
+    assert(fa == 1, "_km_pow_exact(4, 0.5) is exact");
+    assert_nan_bits(ra, 0x4000000000000000, "_km_pow_exact(4, 0.5) = 2");
+    var fb, rb = _km_pow_exact(0.25, -1.5);
+    assert(fb == 1, "_km_pow_exact(0.25, -1.5) is exact");
+    assert_nan_bits(rb, 0x4020000000000000, "_km_pow_exact(0.25, -1.5) = 8");
+    var third: f64 = from_bits(0x3FD5555555555555);
+    var fc, rc = _km_pow_exact(8.0, third);
+    assert(fc == 0, "_km_pow_exact(8, RN(1/3)) is not exact");
+    # sincos, its _fast and _acc paths: (sin 1, cos 1).
+    var sn, cs = _km_cr_sincos(1.0);
+    assert_nan_bits(sn, 0x3FEAED548F090CEE, "_km_cr_sincos(1): sin");
+    assert_nan_bits(cs, 0x3FE14A280FB5068C, "_km_cr_sincos(1): cos");
+    var sf, cf, osc = _km_cr_sincos_fast(1.0);
+    if (osc == 1) {
+        assert_nan_bits(sf, 0x3FEAED548F090CEE, "_km_cr_sincos_fast(1): sin");
+        assert_nan_bits(cf, 0x3FE14A280FB5068C, "_km_cr_sincos_fast(1): cos");
+    }
+    var sa, ca = _km_cr_sincos_acc(1.0);
+    assert_nan_bits(sa, 0x3FEAED548F090CEE, "_km_cr_sincos_acc(1): sin");
+    assert_nan_bits(ca, 0x3FE14A280FB5068C, "_km_cr_sincos_acc(1): cos");
+    # The error-free transformations: TwoSum, FastTwoSum, TwoProduct, and the triple-double sum.
+    var p60: f64 = from_bits(0x3C30000000000000);   # 2^-60
+    var p61: f64 = from_bits(0x3C20000000000000);   # 2^-61
+    var s0, s1 = _km_two_sum(p60, 1.0);
+    assert_nan_bits(s0, 0x3FF0000000000000, "_km_two_sum(2^-60, 1): s = 1");
+    assert_nan_bits(s1, 0x3C30000000000000, "_km_two_sum(2^-60, 1): e = 2^-60");
+    var g0, g1 = _km_fast_two_sum(1.0, p60);
+    assert_nan_bits(g0, 0x3FF0000000000000, "_km_fast_two_sum(1, 2^-60): s = 1");
+    assert_nan_bits(g1, 0x3C30000000000000, "_km_fast_two_sum(1, 2^-60): e = 2^-60");
+    var a30: f64 = from_bits(0x3FF0000000400000);   # 1 + 2^-30
+    var w0, w1 = _km_two_prod(a30, a30);
+    assert_nan_bits(w0, 0x3FF0000000800000, "_km_two_prod(1 + 2^-30, same): p = 1 + 2^-29");
+    assert_nan_bits(w1, 0x3C30000000000000, "_km_two_prod(1 + 2^-30, same): e = 2^-60");
+    var u0, u1, u2 = _km_td_add(1.0, p60, 0.0, 2.0, p61, 0.0);
+    assert_nan_bits(u0, 0x4008000000000000, "_km_td_add: 3");
+    assert_nan_bits(u1, 0x3C38000000000000, "_km_td_add: 3·2^-61");
+    assert_bits_eq(u2, 0, "_km_td_add: 0");
+    # _km_rn3(a, b, c) = RN(a + b + c), rounded once: 1 + 2^-53 + 2^-80 is above the midpoint, 1 + 2^-53 is the tie.
+    var p53: f64 = from_bits(0x3CA0000000000000);
+    var p80: f64 = from_bits(0x3AF0000000000000);
+    var n1: f64 = _km_rn3(1.0, p53, p80);
+    assert_nan_bits(n1, 0x3FF0000000000001, "_km_rn3(1, 2^-53, 2^-80) = 1 + 2^-52");
+    var n2: f64 = _km_rn3(1.0, p53, 0.0);
+    assert_nan_bits(n2, 0x3FF0000000000000, "_km_rn3(1, 2^-53, 0): the tie to even, 1");
+    # _km_frexp(bits) = (m, e), m in [1, 2): 6 = 1.5·2^2.
+    var fm, fe = _km_frexp(0x4018000000000000);
+    assert_nan_bits(fm, 0x3FF8000000000000, "_km_frexp(6): m = 1.5");
+    assert(fe == 2, "_km_frexp(6): e = 2");
+    # The fast cores: _km_exp_core(xh, xl) = (hi, lo, E), hi + lo = e^x/2^E within 2^-70; _km_ln_core(bits, ebias) =
+    # (hi, lo, err), |hi + lo − ln x| < err.
+    var xh, xl, xe = _km_exp_core(1.0, 0.0);
+    assert(xe == 1, "_km_exp_core(1): E = 1");
+    var eh: f64 = from_bits(0x3FF5BF0A8B145769);    # e/2 = eh + el
+    var el: f64 = from_bits(0x3C94D57EE2B1013A);
+    var dh: f64 = xh - eh;
+    var dl: f64 = xl - el;
+    var dx: f64 = f64_abs(dh + dl);
+    var b69: f64 = from_bits(0x3BA0000000000000);   # 2^-69
+    assert(dx < b69, "_km_exp_core(1) = e/2 within 2^-69");
+    var lh, ll, le = _km_ln_core(0x4000000000000000, 0);
+    var dlh: f64 = lh - l20;
+    var dll: f64 = ll - l21;
+    var dln: f64 = f64_abs(dlh + dll);
+    var b60: f64 = from_bits(0x3C30000000000000);   # 2^-60
+    assert(dln < le && le < b60, "_km_ln_core(2) = ln 2 within its err, err below 2^-60");
+    # The accurate sin / cos reduction and kernel: 2 = 1·π/2 + (2 − π/2); sin and cos of 0.5 (q = 0, both = 1).
+    var rr: f64[3];
+    var kq = _km_sc_reduce_acc(0x4000000000000000, &rr);
+    assert(kq == 1, "_km_sc_reduce_acc(2): k = 1");
+    assert_td(rr[0], rr[1], rr[2], 0x3FDB7812AEEF4B9F, 0xBC5A62633145C06E, 0xB8CCD129024E088A, "_km_sc_reduce_acc(2)");
+    var sc: f64[6];
+    _km_sc_acc_td(0, 0.5, 0.0, 0.0, 1, &sc);
+    assert_td(sc[0], sc[1], sc[2], 0x3FDEAEE8744B05F0, 0xBC5789B43C9B027D, 0x38FED9992F45B4FD, "sc_acc_td: sin 0.5");
+    assert_td(sc[3], sc[4], sc[5], 0x3FEC1528065B7D50, 0xBC8892111312E828, 0xB91499EAA6A65316, "sc_acc_td: cos 0.5");
+    # The accurate atan and acos kernels: atan(1/2) (oct 0) and acos(0.3), each a triple-double at out[0..2].
+    var at: f64[3];
+    _km_atan_acc_td(1.0, 0.0, 0.0, 2.0, 0.0, 0.0, 0, &at);
+    assert_td(at[0], at[1], at[2], 0x3FDDAC670561BB4F, 0x3C7A2B7F222F65E2, 0xB905CBF247AFA9E3, "_km_atan_acc_td(1, 2)");
+    var x03: f64 = from_bits(0x3FD3333333333333);
+    _km_acos_acc_td(x03, &at);
+    assert_td(at[0], at[1], at[2], 0x3FF441F5ECBEEF59, 0xBC966EF114E58D51, 0xB92C77ECF226E8EB, "_km_acos_acc_td(0.3)");
+}
+
 # Runs every test group; returns the failure count from assert_summary().
 fn main() {
     _t_special_values();
@@ -2479,6 +2910,8 @@ fn main() {
     _t_cyrius_b10a_expm1_ux();
     _t_cyrius_b10a_exp10_ux();
     _t_cyrius_201_scale_guards();
+    _t_cyrius_202_snan();
+    _t_cyrius_202_vendored_surface();
     return assert_summary();
 }
 

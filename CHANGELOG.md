@@ -7,6 +7,109 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.0.2] - 2026-12-08
+
+A patch for the libraries that vendor kimiya's correctly rounded primitives (`src/mathx.cyr`, `src/mathx_data.cyr`) by
+name from its tags: bhava, jantu, bodh, sharira, jivanu, mastishk, pramana (and sangha through it), soorat and ganita's
+correctly rounded tier. No public function changes and no golden row does: the corpus is still 342,485 rows ok, 0 failed
+and 46,634 accepted. Every non-NaN result of the primitives is bit-identical to 2.0.1's. Vendors: read **Migration** at
+the end of this entry before re-vendoring.
+
+### Changed
+- **The correctly rounded tables are `const` string literals** (mathx). `scripts/oracle/mathx_tables.py` writes each of
+  `src/mathx_data.cyr`'s ten tables (`_KM_CR_EXP_T`, `_KM_CR_EXP_ACC`, `_KM_CR_LN_T`, `_KM_CR_LN_ACC`, `_KM_CR_SC_T`,
+  `_KM_CR_TWOPI`, `_KM_CR_ATAN_T`, `_KM_CR_ATAN_ACC`, `_KM_CR_EXPUX_C`, `_KM_CR_EXP10UX_C`: 53,344 bytes) as
+  `const NAME = "\xHH…";   #skip-lint` instead of `var NAME: i64[N] = {…};`. Each holds the same little-endian 64-bit
+  words, so word i is `load64(NAME + 8·i)`; each table's comment states its byte layout. The scalars stay `var`s.
+  `src/mathx.cyr` reads the tables without `&`: 99 reads, 97 `load64(&T + …)` and 2 `var tb = &T`. The names are
+  unchanged: cyrius 6.7.18 refuses `&` on a const ("cannot take the address of const … a const has no storage"), so a
+  stale read fails to compile instead of reading the wrong bytes.
+  - Why: each table was a writable global array, counted as static data, and the compiler prints
+    `warning: large static data` past 131,072 B. Every vendor's renamed copy added another 33,512–53,152 B, and
+    dead-code elimination keeps every global. A const has no storage. The compiler counts no string literal as static
+    data and stores identical literals once, so every renamed copy in a program shares one stored copy of the bytes.
+    The bytes are also read-only, and valid before any top-level code runs.
+  - Measured on cyrius 6.7.18. A program built on `dist/kimiya.cyr` holds 96,800 B of static data at 2.0.1 and
+    43,424 B at 2.0.2 on x86_64 ELF (aarch64: 96,360 → 43,016 B). Three vendor-style renamed copies of the two files in
+    one program held 186,240 B and printed the advisory. As consts they hold 26,088 B, with no advisory, and one stored
+    copy of the bytes (53,354 B). bhava's `vendor_crmath.py`, with Migration step 1, writes literals byte-identical to
+    kimiya's, and its copy and kimiya's resolve to the same address.
+  - Lint: cyrlint 6.7.18 exempts a line holding `#skip-lint` from every rule, its 120-column limit included. Cyrius has
+    no string continuation, and a literal split over lines would hold the newlines, so each table is one line. `cyrius
+    fmt --check`, `cyrius distlib` and `distlib --check` keep the lines byte for byte.
+  - Bit-identical: a seeded probe hashes about 25 million results of every entry point, `_fast` and `_acc` path and
+    vendored internal (raw bit patterns, NaN, ±∞ and subnormals included). Its hash is 2.0.1's on x86_64 ELF, x86_64
+    PE and aarch64. `cr_verify.py` checks 31,077,785 arguments a target against MPFR: 0 mismatches, the same bits on all
+    three. The corpus is unchanged.
+
+### Fixed
+- **A signaling NaN argument gives a quiet NaN** (mathx). Each NaN branch returned the argument itself, so a signaling
+  NaN came back signaling, where IEEE 754-2019 §6.2 and glibc 2.44 (the oracle's libm) quiet it. Each now returns
+  `x + x`, or `x + y` for pow, atan2 and x·2^y: the NaN quieted, its sign and payload kept, which are glibc's bits.
+  `_km_pow_cases` tests for a signaling operand (exponent all ones, mantissa nonzero, quiet bit 2^51 clear) before
+  its `pow(x, ±0) = 1` and `pow(+1, y) = 1` rules. So `pow(sNaN, ±0)` and `pow(+1, sNaN)` give a quiet NaN, not 1
+  (§9.2.1 gives 1 for a quiet NaN only).
+  - Covered: exp, exp10, expm1, ln and log10 (through `_km_ln_special`), pow, sin, cos, sincos, atan2, acos, x·2^y,
+    x·2^(1/6), 1/(100·x) and the unbounded e^x, e^x − 1 and 10^x, each with its `_fast` and `_acc` entries; also
+    `_km_signum`. The sibling survey's 18 sites were all confirmed. The 8 it did not list are pow's two NaN returns,
+    atan2's NaN-y branch, `_km_cr_sixth_root2_mul`, `_km_cr_hundredth_div_acc`, the two unbounded-exponent edges and
+    `_km_signum`.
+    `_km_max`, `_km_min` and `_km_ux_max` keep Rust's semantics (a NaN operand ignored).
+  - A quiet NaN argument gives the bits it gave before. Where both operands of a two-argument function are NaN, the
+    target's rule picks which one `x + y` keeps (x86 the first operand, aarch64 the first signaling one).
+  - Only NaN branches changed. The hot paths are untouched, and every non-NaN result keeps its bits (the probe's
+    NaN-blind hash is 2.0.1's).
+  - `tests/mathx.tcyr`'s `cyrius_202_snan` group compares every bit: payload, sign and quiet bit. It has 265
+    assertions, and 154 of them fail on 2.0.1's code.
+
+### Added
+- **The vendored surface is a documented contract**:
+  [`docs/architecture/001-vendored-mathx.md`](docs/architecture/001-vendored-mathx.md). It lists who vendors the set and
+  what each copies, and each root and internal the vendors call, with its signature, `out` layout and proven error
+  bound (2^-135 or better). It also lists the tables' names, form and byte layout, and the rule that a change to any of
+  these is versioned and announced to the vendors. The consumer lists in `docs/development/state.md`, the README and
+  CLAUDE.md now name the vendors (they said "none yet").
+- `tests/mathx.tcyr`'s `cyrius_202_vendored_surface` group calls by name every public root the vendors copy (exp,
+  expm1, ln, log10, pow, sin, cos, sincos, atan2 and acos, each with its `_fast` and `_acc` paths) and the 17 internals
+  their own code calls. It checks the roots against MPFR, and checks the internals' triple-doubles at `out` (leading
+  word first, within 2^-135) against MPFR's values. A rename now fails kimiya's suite before it reaches a vendor. With
+  the sNaN group, `tests/mathx.tcyr` has 2,287 assertions (was 1,977).
+- Roadmap: for 3.0, prefix the 215 bare public functions with `km_`. `decay_constant` and `q_value` collide with
+  tanmatra 2.0.2's, which share their arity, so a program that links both bundles silently calls one library's function
+  from the other.
+
+### Performance
+- No change. Interleaved A/B runs of the 2.0.1 and 2.0.2 code (4 million calls each, five alternations, an unpinned
+  host) agree within the noise. Medians in ns per call: exp 41.0 → 40.6, ln 49.4 → 49.2, pow 129.0 → 129.3,
+  sin 77.5 → 76.9, cos 78.0 → 78.6. `cyrius bench tests/kimiya.bcyr` ran 5–8 % faster on the second run, but the
+  stdlib functions 2.0.2 does not touch (`ganita_f64_pow`, `f64_sin`, `f64_cos`) sped up by as much, so that was the host.
+
+### Migration (vendors)
+Each vendor re-vendors from tag `2.0.2`:
+1. **Gather the `const` items of `src/mathx_data.cyr`** as well as its `var` items: the ten tables are consts now, the
+   scalars still vars. Without it, a script stops with "unresolved kimiya names _KM_CR_EXP_ACC, _KM_CR_EXP_T, …". In
+   bhava's and sharira's `scripts/vendor_crmath.py` (the template jantu's, mastishk's, pramana's and soorat's follow)
+   it is one line: `km_vars = {**items(km_data, "var"), **items(km_data, "const")}`, or the same for `dvars`. In bodh's
+   script it is the `items(k_data, "var")` element of its tuple, in jivanu's `vendor_mathx.py` `dvars`, and in
+   sangha's script its `items(texts[DATA], "var")` over pramana's data file, once pramana has re-vendored. ganita's
+   parser takes `const` items already. Copy each `const` line byte for byte and rename only its name: identical
+   literals are stored once across every copy in a program, and a changed literal text would add a second copy.
+2. **Drop the `&` in your own reads of a table.** They stop compiling ("cannot take the address of const"):
+   `load64(&_X_KM_CR_LN_ACC + o)` becomes `load64(_X_KM_CR_LN_ACC + o)`. The vendored functions come back fixed. The
+   reads in each vendor's own code:
+   - jantu, 5 functions: `_jnt_expf_fast`, `_jnt_log1pf_fast`, `_jnt_powf_fast`, `_jnt_sincosf_fast`
+     (`src/crf32.cyr`) and `_jnt_pmn_log1p_td` (`src/crmath.cyr`);
+   - bodh, 2: `_bdh_log1p_td`, `_bdh_expm1_td`;
+   - pramana, 1: `_pmn_log1p_td` (`src/crmath_ext.cyr`), which bodh, sangha and ganita copy. sangha's copy,
+     `_sng_log1p_td`, comes back through pramana's next tag;
+   - jivanu, 1: `_jvn_pmn_log1p_td` (`src/mathx.cyr`);
+   - soorat, 1: `_sr_sc_kernel` (`src/batch.cyr`). The sibling survey did not list this one;
+   - bhava, sharira and mastishk: none.
+3. **A signaling-NaN wrapper around a primitive is now redundant** (bhava's `_bhv64_cr_*` in `src/crf32.cyr`, ADR 010
+   Decision 5). Each primitive quiets a signaling NaN itself, with the same bits the wrapper gave.
+4. **Order**: pramana 2.0.2 first (sangha copies from it), then the jantu, bodh, sangha, sharira, jivanu and mastishk
+   patch releases, then bhava re-pins. soorat and ganita's tier re-vendor on their own schedule.
+
 ## [2.0.1] - 2026-11-13
 
 The repairs of 2.0.0's P(-1) review sweep. No golden row changes: the corpus is still 342,485 rows ok, 0 failed and

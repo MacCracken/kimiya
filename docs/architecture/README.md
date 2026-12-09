@@ -6,4 +6,4 @@ Not decisions (those live in [`../adr/`](../adr/)) and not guides (those live in
 
 ## Items
 
-_Empty. Add a numbered entry (`001-kebab-case-title.md`) the first time the code has a non-obvious invariant a reader can't derive. Do not write entries for decisions — those are ADRs._
+- [001 — The vendored correctly rounded set is a contract](001-vendored-mathx.md): who copies `src/mathx.cyr`'s primitives and tables by name, the roots and internals they call, their layouts and error bounds, the tables' `const` form (2.0.2), and the rule that a change to any of it is versioned and announced.

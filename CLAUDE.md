@@ -28,7 +28,10 @@ chemistry and intermolecular potentials. Every value comes from an evaluated pri
 ## Consumers
 
 The published Rust dependents (jivanu, khanij, kiran, jnana, tara) use the Rust crate; the
-current list and what each calls is in `state.md`. Cyrius consumers: none yet.
+current list and what each calls is in `state.md`. Cyrius consumers: the libraries that vendor the correctly rounded
+set from kimiya's tags (bhava, jantu, bodh, sharira, jivanu, mastishk, pramana and through it sangha, soorat, ganita's
+tier). What they copy is a contract: [`docs/architecture/001-vendored-mathx.md`](docs/architecture/001-vendored-mathx.md).
+A change to it is versioned and announced to them.
 
 ## Quick Start
 

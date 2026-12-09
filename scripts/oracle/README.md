@@ -285,9 +285,12 @@ a rounding test, an exact 64-bit long division as its fallback). Their numbers a
   exponentials' reduction tables (384 bits of (512/ln 2)·2⁻⁷⁵ and (512·log₂ 10)·2⁻⁷⁵ behind 64 zero bits, checked against
   integer series of ln 2 and ln 10), ln2/512, 512/ln 2 and 512·log₂ 10 as triple-doubles, and the saturation edges at
   MPFR's widest exponent range (bisected with `mpfr_ref.UX`, asserting that no argument rounds to MPFR's smallest number
-  instead of +0). The words are bit patterns in typed `var`s with the
-  decimal value as a comment (never a hex `const`). Deterministic; `--check` regenerates in memory and exits 1 if the
-  file is stale.
+  instead of +0). The scalars are bit patterns in typed `var`s with the decimal value as a comment (never a hex
+  `const`, which would be an integer). Since 2.0.2 each table is a `const` string literal on one line (`#skip-lint`):
+  its 64-bit words little-endian, every byte a `\xHH` escape, read as `load64(T + 8·i)`. A const has no storage, so the
+  compiler refuses `&T`, counts no static data for it and stores identical literals once, which every vendor's copy
+  shares ([`docs/architecture/001-vendored-mathx.md`](../../docs/architecture/001-vendored-mathx.md)). Deterministic;
+  `--check` regenerates in memory and exits 1 if the file is stale.
 - **`cr_verify.py`** builds a probe program that calls each primitive (the full function, its `_km_cr_<f>_fast` entry
   and its `_km_cr_<f>_acc` accurate path) on seeded argument sets — over 1,000,000 per primitive: binade-uniform over the
   domain, the dense regions where the code changes path or rounding is delicate (subnormal results, the overflow and

@@ -155,7 +155,12 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) and [CLAUDE.md](CLAUDE.md) for the work l
 
 ## Consumers
 
-The published Rust dependents (jivanu, khanij, kiran, jnana, tara) use the Rust crate 1.x. No Cyrius consumer yet.
+The published Rust dependents (jivanu, khanij, kiran, jnana, tara) use the Rust crate 1.x.
+
+No Cyrius library links the bundle yet. Several vendor its correctly rounded primitives (`src/mathx.cyr`,
+`src/mathx_data.cyr`) by name from a kimiya tag: bhava, jantu, bodh, sharira, jivanu, mastishk, pramana (and sangha
+through it), soorat, and ganita's correctly rounded tier. What they copy, and the rule for changing it, is
+[`docs/architecture/001-vendored-mathx.md`](docs/architecture/001-vendored-mathx.md).
 
 ## License
 

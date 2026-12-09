@@ -10,31 +10,31 @@
 # min, max, signum, round, total_cmp and is_finite are exact (class A); powi is the
 # compiler-builtins square-and-multiply loop, so it is bit-identical (class B, 0 ulp expected).
 #
-# The transcendental primitives the modules call are correctly rounded (ADR 0006): exp, expm1, exp10, ln,
-# log10 and pow (M3c-2) and sin, cos, sincos, atan2 and acos (M4a), each two-phase (Ziv: a fast path with
-# a proven error bound and a rounding test, a triple-double accurate path), on the generated tables of
-# src/mathx_data.cyr. Every one is + − × ÷, f64_sqrt and integer bit operations only, so the
-# bits are the same on every target. In the oracle these are glibc's (Rust std), which misrounds on about
-# 0.04–5 % of arguments depending on the function (port-parity.md §9); the class-C golden rows are
-# compared against the corrected oracle, the oracle's operations with every primitive result correctly
-# rounded (port-parity.md §10). M1's fdlibm transcriptions (_km_log10, _km_expm1) and M3a's
-# _km_log10_ln (glibc's log10 composition) were removed in M3c-3, when nothing called them any more.
-# M4a added two-phase sin, cos, sincos (the full double range: Cody–Waite, then Payne–Hanek past 2^20),
-# atan2 and acos (_km_cr_sin … _km_cr_acos, at the end of this file). M4d moved gas.cyr's Peng–Robinson
-# trigonometry onto them (and potential.cyr's angles, on _km_cr_atan2), and removed ADR 0005's double-double
-# _km_acos and _km_cos (M2a) and their helpers, so no stdlib transcendental is called here any more and
-# lib/math.cyr is no longer included; and added _km_cr_exp2_scaled, the correctly rounded s·2^y·2^e of ADR
-# 0002 #13 (nuclear.cyr's N₀/2ⁿ past the normal range). M4e added _km_cr_hundredth_div (ADR 0002 #19), M4e-2
-# binary64 with an unbounded exponent (_km_ux_*: potential.cyr's geometry under ADR 0002 #20, and the machinery of the
-# library-wide audit of intermediate over- and underflow after M4), and M4e-3, at the end of this file, multi-word
-# unsigned integers (_km_bn_*), the exact RN(p/q·2^e) _km_cr_ratio and the double-double _km_dd_mul / _km_dd_div_cr
-# (spectroscopy.cyr's Bohr model, Rydberg formula and reduced mass rounded once, ADR 0002 #21 and #22). The overflow
-# audit's B1 added the correctly rounded monomials (_km_cr_mono and one straight-line fast path per shape: ADR 0002 #27,
-# #28) and B2 four more shapes and the correctly rounded √ of a quotient, _km_cr_sqrt_div (ADR 0002 #29, #30). B3 added
-# the correctly rounded w·√((x/y)·2^e), _km_cr_mul_sqrt_ratio (ADR 0002 #32), and _km_ux_normal, the fast paths' range
-# test of its #20-style functions (#31, #32). B10a added, at the end of this file, e^x, e^x − 1 and 10^x of an
-# unbounded-exponent value correctly rounded to 53 bits at any exponent (_km_cr_exp_ux, _km_cr_expm1_ux and
-# _km_cr_exp10_ux: the primitives of ADR 0002 #40's chains).
+# The transcendental primitives the modules call are correctly rounded (ADR 0006): exp, expm1, exp10, ln, log10 and pow
+# (M3c-2) and sin, cos, sincos, atan2 and acos (M4a), each two-phase (Ziv: a fast path with a proven error bound and a
+# rounding test, a triple-double accurate path), on the generated tables of src/mathx_data.cyr. Every one is + − × ÷,
+# f64_sqrt and integer bit operations only, so the bits are the same on every target. A NaN argument gives a quiet NaN
+# (2.0.2): every NaN branch returns x + x, or x + y for pow, atan2 and x·2^y, which quiets a signaling NaN and keeps its
+# sign and payload, as glibc does (IEEE 754-2019 §6.2); pow tests for a signaling operand before its pow(x, ±0) = 1 and
+# pow(+1, y) = 1 rules. In the oracle these are glibc's (Rust std), which misrounds on about 0.04–5 % of arguments
+# depending on the function (port-parity.md §9); the class-C golden rows are compared against the corrected oracle, the
+# oracle's operations with every primitive result correctly rounded (port-parity.md §10). M1's fdlibm transcriptions
+# (_km_log10, _km_expm1) and M3a's _km_log10_ln (glibc's log10 composition) were removed in M3c-3, when nothing called
+# them any more. M4a added two-phase sin, cos, sincos (the full double range: Cody–Waite, then Payne–Hanek past 2^20),
+# atan2 and acos (_km_cr_sin … _km_cr_acos, at the end of this file). M4d moved gas.cyr's Peng–Robinson trigonometry
+# onto them (and potential.cyr's angles, on _km_cr_atan2), and removed ADR 0005's double-double _km_acos and _km_cos
+# (M2a) and their helpers, so no stdlib transcendental is called here any more and lib/math.cyr is no longer included;
+# and added _km_cr_exp2_scaled, the correctly rounded s·2^y·2^e of ADR 0002 #13 (nuclear.cyr's N₀/2ⁿ past the normal
+# range). M4e added _km_cr_hundredth_div (ADR 0002 #19), M4e-2 binary64 with an unbounded exponent (_km_ux_*:
+# potential.cyr's geometry under ADR 0002 #20, and the machinery of the library-wide audit of intermediate over- and
+# underflow after M4), and M4e-3, at the end of this file, multi-word unsigned integers (_km_bn_*), the exact
+# RN(p/q·2^e) _km_cr_ratio and the double-double _km_dd_mul / _km_dd_div_cr (spectroscopy.cyr's Bohr model, Rydberg
+# formula and reduced mass rounded once, ADR 0002 #21 and #22). The overflow audit's B1 added the correctly rounded
+# monomials (_km_cr_mono and one straight-line fast path per shape: ADR 0002 #27, #28) and B2 four more shapes and the
+# correctly rounded √ of a quotient, _km_cr_sqrt_div (ADR 0002 #29, #30). B3 added the correctly rounded w·√((x/y)·2^e),
+# _km_cr_mul_sqrt_ratio (ADR 0002 #32), and _km_ux_normal, the fast paths' range test of its #20-style functions (#31,
+# #32). B10a added, at the end of this file, e^x, e^x − 1 and 10^x of an unbounded-exponent value correctly rounded to
+# 53 bits at any exponent (_km_cr_exp_ux, _km_cr_expm1_ux and _km_cr_exp10_ux: the primitives of ADR 0002 #40's chains).
 # The coefficients and constants are bit patterns in typed f64 locals (never a hex `const`).
 
 # +∞ (0x7FF0000000000000), a compile-time constant.
@@ -94,7 +94,7 @@ fn _km_min(x: f64, y: f64): f64 {
 # Mirrors `f64::signum`.
 #must_use
 fn _km_signum(x: f64): f64 {
-    if (x != x) { return x; }
+    if (x != x) { var q: f64 = x + x; return q; }
     if (_km_bits(x) < 0) { return -1.0; }
     return 1.0;
 }
@@ -209,7 +209,8 @@ fn _km_two_prod(a: f64, b: f64): (f64, f64) {
 #   was found for exp10, log10 and expm1; 2^-135 is 18 bits past those functions' expected hardest case
 #   (about 2^-(53 + 64) for 2^64 arguments) and past every hard case the verification found.
 # The tables are src/mathx_data.cyr (generated by scripts/oracle/mathx_tables.py from MPFR, with the
-# bit-count properties below asserted). Two private entry points per function serve the tests and
+# bit-count properties below asserted): `const` string literals since 2.0.2, read as load64(T + byte offset) with no
+# `&` (a const has no storage, so the compiler refuses one). Two private entry points per function serve the tests and
 # scripts/oracle/cr_verify.py, which check all of them against MPFR on x86_64 ELF, x86_64 PE and aarch64:
 # _km_cr_<f>_acc(x) is the whole function by the accurate path alone (also the fast path's fallback), and
 # _km_cr_<f>_fast(x) returns (the fast path's result, 1) or (0, 0) when its rounding test fails, so the
@@ -410,8 +411,8 @@ fn _km_exp_core(xh: f64, xl: f64): (f64, f64, i64) {
     var p5: f64 = _KM_CR_EXP_P5;
     var z: f64 = r * r;                       # Estrin: the code is latency-bound, so keep chains short
     var q: f64 = (z * (0.5 + (r * p3))) + ((z * z) * (p4 + (r * p5)));
-    var a: f64 = load64(&_KM_CR_EXP_T + ti);
-    var b: f64 = load64(&_KM_CR_EXP_T + ti + 8);
+    var a: f64 = load64(_KM_CR_EXP_T + ti);
+    var b: f64 = load64(_KM_CR_EXP_T + ti + 8);
     var p1: f64 = a * r1;
     var hi: f64 = a + p1;
     var e1: f64 = p1 - (hi - a);
@@ -510,8 +511,8 @@ fn _km_cr_exp(x: f64): f64 {
     var p5: f64 = _KM_CR_EXP_P5;
     var z: f64 = r * r;                       # Estrin: the code is latency-bound, so keep chains short
     var q: f64 = (z * (0.5 + (r * p3))) + ((z * z) * (p4 + (r * p5)));
-    var a: f64 = load64(&_KM_CR_EXP_T + ti);
-    var b: f64 = load64(&_KM_CR_EXP_T + ti + 8);
+    var a: f64 = load64(_KM_CR_EXP_T + ti);
+    var b: f64 = load64(_KM_CR_EXP_T + ti + 8);
     var p1: f64 = a * r1;
     var hi: f64 = a + p1;
     var e1: f64 = p1 - (hi - a);
@@ -537,7 +538,7 @@ fn _km_cr_exp(x: f64): f64 {
 # this gives its result and its test.
 #must_use
 fn _km_cr_exp_fast(x: f64): (f64, i64) {
-    if (x != x) { return (x, 1); }
+    if (x != x) { var q: f64 = x + x; return (q, 1); }
     var ax = load64(&x) & 0x7FFFFFFFFFFFFFFF;
     if (ax < 0x3C90000000000000) { return (1.0, 1); }
     var ovf: f64 = _KM_CR_EXP_OVF;
@@ -581,16 +582,16 @@ fn _km_exp_acc_core(y0: f64, y1: f64, y2: f64, out): i64 {
     var re0, re1, re2 = _km_td_add_d(rd0, rd1, rd2, y2);
     var a34: f64 = a3e + a4;
     var r0, r1, r2 = _km_td_add_d(re0, re1, re2, -a34);
-    var sh: f64 = load64(&_KM_CR_EXP_ACC + 216);    # 1/11! (index 3·(11 − 2))
-    var sm: f64 = load64(&_KM_CR_EXP_ACC + 224);
-    var sl: f64 = load64(&_KM_CR_EXP_ACC + 232);
+    var sh: f64 = load64(_KM_CR_EXP_ACC + 216);    # 1/11! (index 3·(11 − 2))
+    var sm: f64 = load64(_KM_CR_EXP_ACC + 224);
+    var sl: f64 = load64(_KM_CR_EXP_ACC + 232);
     var n = 10;
     while (n >= 2) {
         var th, tm, tl = _km_td_mul(r0, r1, r2, sh, sm, sl);
         var off = (n - 2) * 24;
-        var ch: f64 = load64(&_KM_CR_EXP_ACC + off);
-        var cm: f64 = load64(&_KM_CR_EXP_ACC + off + 8);
-        var cl: f64 = load64(&_KM_CR_EXP_ACC + off + 16);
+        var ch: f64 = load64(_KM_CR_EXP_ACC + off);
+        var cm: f64 = load64(_KM_CR_EXP_ACC + off + 8);
+        var cl: f64 = load64(_KM_CR_EXP_ACC + off + 16);
         var uh, um, ul = _km_td_add(ch, cm, cl, th, tm, tl);
         sh = uh;
         sm = um;
@@ -600,10 +601,10 @@ fn _km_exp_acc_core(y0: f64, y1: f64, y2: f64, out): i64 {
     var vh, vm, vl = _km_td_mul(r0, r1, r2, sh, sm, sl);
     var wh, wm, wl = _km_td_add_d(vh, vm, vl, 1.0);
     var ph, pm, pl = _km_td_mul(r0, r1, r2, wh, wm, wl);     # e^r − 1
-    var ta: f64 = load64(&_KM_CR_EXP_T + ti);
-    var tb: f64 = load64(&_KM_CR_EXP_T + ti + 8);
-    var tc: f64 = load64(&_KM_CR_EXP_T + ti + 16);
-    var td: f64 = load64(&_KM_CR_EXP_T + ti + 24);
+    var ta: f64 = load64(_KM_CR_EXP_T + ti);
+    var tb: f64 = load64(_KM_CR_EXP_T + ti + 8);
+    var tc: f64 = load64(_KM_CR_EXP_T + ti + 16);
+    var td: f64 = load64(_KM_CR_EXP_T + ti + 24);
     var t0, t1a = _km_fast_two_sum(ta, tb);
     var t1, t2a = _km_fast_two_sum(t1a, tc);
     var t2: f64 = t2a + td;
@@ -644,7 +645,7 @@ fn _km_exp_tiny_acc(x: f64): f64 {
 # e^x by the accurate path alone, for every x (the fast path's fallback, and a test hook).
 #must_use
 fn _km_cr_exp_acc(x: f64): f64 {
-    if (x != x) { return x; }
+    if (x != x) { var q: f64 = x + x; return q; }
     var ax = load64(&x) & 0x7FFFFFFFFFFFFFFF;
     if (ax < 0x3C90000000000000) { return 1.0; }
     var ovf: f64 = _KM_CR_EXP_OVF;
@@ -714,7 +715,7 @@ fn _km_cr_exp10(x: f64): f64 {
 # performs _km_cr_exp10's inline operations.
 #must_use
 fn _km_cr_exp10_fast(x: f64): (f64, i64) {
-    if (x != x) { return (x, 1); }
+    if (x != x) { var q: f64 = x + x; return (q, 1); }
     var ax = load64(&x) & 0x7FFFFFFFFFFFFFFF;
     if (ax < 0x3C70000000000000) { return (1.0, 1); }
     var ovf: f64 = _KM_CR_EXP10_OVF;
@@ -744,7 +745,7 @@ fn _km_cr_exp10_fast(x: f64): (f64, i64) {
 # rounded: 2^-155 relative), then exp's accurate core.
 #must_use
 fn _km_cr_exp10_acc(x: f64): f64 {
-    if (x != x) { return x; }
+    if (x != x) { var q: f64 = x + x; return q; }
     var ax = load64(&x) & 0x7FFFFFFFFFFFFFFF;
     if (ax < 0x3C70000000000000) { return 1.0; }
     var ovf: f64 = _KM_CR_EXP10_OVF;
@@ -852,8 +853,8 @@ fn _km_cr_expm1(x: f64): f64 {
     var p5: f64 = _KM_CR_EXP_P5;
     var zr: f64 = r * r;
     var q: f64 = (zr * (0.5 + (r * p3))) + ((zr * zr) * (p4 + (r * p5)));
-    var ta: f64 = load64(&_KM_CR_EXP_T + ti);
-    var tb: f64 = load64(&_KM_CR_EXP_T + ti + 8);
+    var ta: f64 = load64(_KM_CR_EXP_T + ti);
+    var tb: f64 = load64(_KM_CR_EXP_T + ti + 8);
     var p1: f64 = ta * r1;
     var hi: f64 = ta + p1;
     var e1: f64 = p1 - (hi - ta);
@@ -961,7 +962,7 @@ fn _km_cr_expm1_fast(x: f64): (f64, i64) {
 # |x| ≥ 2^-30), so it cannot move the rounding and expm1 rounds as exp does.
 #must_use
 fn _km_cr_expm1_acc(x: f64): f64 {
-    if (x != x) { return x; }
+    if (x != x) { var q: f64 = x + x; return q; }
     var ax = load64(&x) & 0x7FFFFFFFFFFFFFFF;
     if (ax < 0x3CA0000000000000) { return x; }
     var ovf: f64 = _KM_CR_EXPM1_OVF;
@@ -969,16 +970,16 @@ fn _km_cr_expm1_acc(x: f64): f64 {
     if (x > ovf) { return _KM_INF; }
     if (x < m1) { return -1.0; }
     if (ax < 0x3F90000000000000) {
-        var sh: f64 = load64(&_KM_CR_EXP_ACC + 360);   # 1/17! (index 3·(17 − 2))
-        var sm: f64 = load64(&_KM_CR_EXP_ACC + 368);
-        var sl: f64 = load64(&_KM_CR_EXP_ACC + 376);
+        var sh: f64 = load64(_KM_CR_EXP_ACC + 360);   # 1/17! (index 3·(17 − 2))
+        var sm: f64 = load64(_KM_CR_EXP_ACC + 368);
+        var sl: f64 = load64(_KM_CR_EXP_ACC + 376);
         var n = 16;
         while (n >= 2) {
             var th, tm, tl = _km_td_mul_d(sh, sm, sl, x);
             var off = (n - 2) * 24;
-            var ch: f64 = load64(&_KM_CR_EXP_ACC + off);
-            var cm: f64 = load64(&_KM_CR_EXP_ACC + off + 8);
-            var cl: f64 = load64(&_KM_CR_EXP_ACC + off + 16);
+            var ch: f64 = load64(_KM_CR_EXP_ACC + off);
+            var cm: f64 = load64(_KM_CR_EXP_ACC + off + 8);
+            var cl: f64 = load64(_KM_CR_EXP_ACC + off + 16);
             var uh, um, ul = _km_td_add(ch, cm, cl, th, tm, tl);
             sh = uh;
             sm = um;
@@ -1042,9 +1043,9 @@ fn _km_ln_core(ui, ebias): (f64, f64, f64) {
     var mhb = mb & 0xFFFFFFFFF0000000;
     var mh: f64 = mhb;
     var ml: f64 = m - mh;
-    var c: f64 = load64(&_KM_CR_LN_T + ti);
-    var lh: f64 = load64(&_KM_CR_LN_T + ti + 8);
-    var lm: f64 = load64(&_KM_CR_LN_T + ti + 16);
+    var c: f64 = load64(_KM_CR_LN_T + ti);
+    var lh: f64 = load64(_KM_CR_LN_T + ti + 8);
+    var lm: f64 = load64(_KM_CR_LN_T + ti + 16);
     var r: f64 = ((mh * c) - 1.0) + (ml * c);
     var cc: f64 = r * 134217729.0;
     var ra: f64 = cc - (cc - r);
@@ -1083,12 +1084,12 @@ fn _km_ln_core(ui, ebias): (f64, f64, f64) {
     return (s2, lo, err);
 }
 
-# The special values ln and log10 share: (x for NaN, −∞ for ±0, the quiet NaN for x < 0 (−∞ included), +∞ for +∞;
-# 1), or (0, 0) for a positive finite x. The one ladder of _km_cr_ln_fast, _km_cr_ln_acc, _km_cr_log10_fast and
-# _km_cr_log10_acc (2.0.1).
+# The special values ln and log10 share: (x + x for NaN, quieted (2.0.2), −∞ for ±0, the quiet NaN for x < 0 (−∞
+# included), +∞ for +∞; 1), or (0, 0) for a positive finite x. The one ladder of _km_cr_ln_fast, _km_cr_ln_acc,
+# _km_cr_log10_fast and _km_cr_log10_acc (2.0.1).
 #must_use
 fn _km_ln_special(x: f64): (f64, i64) {
-    if (x != x) { return (x, 1); }
+    if (x != x) { var q: f64 = x + x; return (q, 1); }
     if (x == 0.0) {
         var m1: f64 = -1.0;
         var ninf: f64 = m1 / 0.0;
@@ -1123,9 +1124,9 @@ fn _km_cr_ln(x: f64): f64 {
     var mhb = mb & 0xFFFFFFFFF0000000;
     var mh: f64 = mhb;
     var ml: f64 = m - mh;
-    var c: f64 = load64(&_KM_CR_LN_T + ti);
-    var lh: f64 = load64(&_KM_CR_LN_T + ti + 8);
-    var lm: f64 = load64(&_KM_CR_LN_T + ti + 16);
+    var c: f64 = load64(_KM_CR_LN_T + ti);
+    var lh: f64 = load64(_KM_CR_LN_T + ti + 8);
+    var lm: f64 = load64(_KM_CR_LN_T + ti + 16);
     var r: f64 = ((mh * c) - 1.0) + (ml * c);
     var cc: f64 = r * 134217729.0;
     var ra: f64 = cc - (cc - r);
@@ -1210,18 +1211,18 @@ fn _km_ln_acc_td(x: f64, out) {
     var mhb = mb & 0xFFFFFFFFF0000000;
     var mh: f64 = mhb;
     var ml: f64 = m - mh;
-    var c: f64 = load64(&_KM_CR_LN_T + ti);
+    var c: f64 = load64(_KM_CR_LN_T + ti);
     var r: f64 = ((mh * c) - 1.0) + (ml * c);
-    var sh: f64 = load64(&_KM_CR_LN_ACC + 336);     # −1/16 (index 3·(16 − 2))
-    var sm: f64 = load64(&_KM_CR_LN_ACC + 344);
-    var sl: f64 = load64(&_KM_CR_LN_ACC + 352);
+    var sh: f64 = load64(_KM_CR_LN_ACC + 336);     # −1/16 (index 3·(16 − 2))
+    var sm: f64 = load64(_KM_CR_LN_ACC + 344);
+    var sl: f64 = load64(_KM_CR_LN_ACC + 352);
     var n = 15;
     while (n >= 2) {
         var th, tm, tl = _km_td_mul_d(sh, sm, sl, r);
         var off = (n - 2) * 24;
-        var ch: f64 = load64(&_KM_CR_LN_ACC + off);
-        var cm: f64 = load64(&_KM_CR_LN_ACC + off + 8);
-        var cl: f64 = load64(&_KM_CR_LN_ACC + off + 16);
+        var ch: f64 = load64(_KM_CR_LN_ACC + off);
+        var cm: f64 = load64(_KM_CR_LN_ACC + off + 8);
+        var cl: f64 = load64(_KM_CR_LN_ACC + off + 16);
         var uh, um, ul = _km_td_add(ch, cm, cl, th, tm, tl);
         sh = uh;
         sm = um;
@@ -1231,9 +1232,9 @@ fn _km_ln_acc_td(x: f64, out) {
     var vh, vm, vl = _km_td_mul_d(sh, sm, sl, r);
     var wh, wm, wl = _km_td_add_d(vh, vm, vl, 1.0);
     var ph, pm, pl = _km_td_mul_d(wh, wm, wl, r);       # log1p(r)
-    var lh: f64 = load64(&_KM_CR_LN_T + ti + 8);
-    var lm: f64 = load64(&_KM_CR_LN_T + ti + 16);
-    var ll: f64 = load64(&_KM_CR_LN_T + ti + 24);
+    var lh: f64 = load64(_KM_CR_LN_T + ti + 8);
+    var lm: f64 = load64(_KM_CR_LN_T + ti + 16);
+    var ll: f64 = load64(_KM_CR_LN_T + ti + 24);
     var ef: f64 = f64_from(e0 + eb);
     var ln2h: f64 = _KM_CR_LN_LN2H;
     var ln2m: f64 = _KM_CR_LN_LN2M;
@@ -1285,9 +1286,9 @@ fn _km_cr_log10(x: f64): f64 {
     var mhb = mb & 0xFFFFFFFFF0000000;
     var mh: f64 = mhb;
     var ml: f64 = m - mh;
-    var cl: f64 = load64(&_KM_CR_LN_T + ti);
-    var lh: f64 = load64(&_KM_CR_LN_T + ti + 8);
-    var lm: f64 = load64(&_KM_CR_LN_T + ti + 16);
+    var cl: f64 = load64(_KM_CR_LN_T + ti);
+    var lh: f64 = load64(_KM_CR_LN_T + ti + 8);
+    var lm: f64 = load64(_KM_CR_LN_T + ti + 16);
     var r: f64 = ((mh * cl) - 1.0) + (ml * cl);
     var cc: f64 = r * 134217729.0;
     var ra: f64 = cc - (cc - r);
@@ -1609,9 +1610,9 @@ fn _km_pow_pos_fast(ux, y: f64): (f64, i64) {
     var mhb = mb & 0xFFFFFFFFF0000000;
     var mh: f64 = mhb;
     var ml: f64 = m - mh;
-    var lc: f64 = load64(&_KM_CR_LN_T + ti);
-    var tlh: f64 = load64(&_KM_CR_LN_T + ti + 8);
-    var tlm: f64 = load64(&_KM_CR_LN_T + ti + 16);
+    var lc: f64 = load64(_KM_CR_LN_T + ti);
+    var tlh: f64 = load64(_KM_CR_LN_T + ti + 8);
+    var tlm: f64 = load64(_KM_CR_LN_T + ti + 16);
     var lr: f64 = ((mh * lc) - 1.0) + (ml * lc);
     var cc: f64 = lr * 134217729.0;
     var ra: f64 = cc - (cc - lr);
@@ -1693,8 +1694,8 @@ fn _km_pow_pos_fast(ux, y: f64): (f64, i64) {
     var p5: f64 = _KM_CR_EXP_P5;
     var xz: f64 = xr * xr;                       # Estrin: the code is latency-bound, so keep chains short
     var q: f64 = (xz * (0.5 + (xr * p3))) + ((xz * xz) * (p4 + (xr * p5)));
-    var ta: f64 = load64(&_KM_CR_EXP_T + xti);
-    var tb: f64 = load64(&_KM_CR_EXP_T + xti + 8);
+    var ta: f64 = load64(_KM_CR_EXP_T + xti);
+    var tb: f64 = load64(_KM_CR_EXP_T + xti + 8);
     var p1: f64 = ta * r1;
     var hi: f64 = ta + p1;
     var e1: f64 = p1 - (hi - ta);
@@ -1737,10 +1738,18 @@ fn _km_pow_pos_acc(ax: f64, y: f64): f64 {
 # accurate one; (result, 1), or (0, 0) when the fast kernel's test fails.
 #must_use
 fn _km_pow_cases(x: f64, y: f64, acc): (f64, i64) {
-    if (y == 0.0) { return (1.0, 1); }           # pow(x, ±0) = 1, x NaN included
-    if (x == 1.0) { return (1.0, 1); }           # pow(+1, y) = 1, y NaN included
-    if (x != x) { return (x, 1); }
-    if (y != y) { return (y, 1); }
+    # A signaling NaN operand first (2.0.2): x + y, a quiet NaN, as glibc (IEEE 754-2019 §6.2, §9.2.1 gives the two
+    # rules below for a quiet NaN only). Signaling: exponent all ones, mantissa nonzero, quiet bit 2^51 clear.
+    var mx = load64(&x) & 0x7FFFFFFFFFFFFFFF;
+    var my = load64(&y) & 0x7FFFFFFFFFFFFFFF;
+    if ((mx > 0x7FF0000000000000 && mx < 0x7FF8000000000000) || (my > 0x7FF0000000000000 && my < 0x7FF8000000000000)) {
+        var qs: f64 = x + y;
+        return (qs, 1);
+    }
+    if (y == 0.0) { return (1.0, 1); }           # pow(x, ±0) = 1, x a quiet NaN included
+    if (x == 1.0) { return (1.0, 1); }           # pow(+1, y) = 1, y a quiet NaN included
+    if (x != x) { var qx: f64 = x + y; return (qx, 1); }
+    if (y != y) { var qy: f64 = x + y; return (qy, 1); }
     var ax: f64 = f64_abs(x);
     var ay: f64 = f64_abs(y);
     var inf: f64 = _KM_INF;
@@ -1852,7 +1861,8 @@ fn _km_cr_pow_acc(x: f64, y: f64): f64 {
 # - |x| < 2^-26: sin x rounds to x (0 < |x| − |sin x| < |x|³/6 < 2^-54·|x|, below the distance from x to the
 #   midpoint under it, which is at least 2^-54·|x|; subnormals and ±0 included); |x| < 2^-27: cos x rounds to 1
 #   (1 − cos x < x²/2 < 2^-55, inside 1's rounding interval). sin and cos are transcendental at every algebraic
-#   x ≠ 0 (Lindemann–Weierstrass), so nothing else is exact or a tie. NaN gives that NaN, ±∞ the quiet NaN.
+#   x ≠ 0 (Lindemann–Weierstrass), so nothing else is exact or a tie. NaN gives x + x, that NaN quieted (2.0.2), ±∞
+#   the quiet NaN.
 # - Reduction, 2^-27 ≤ |x| < 2^20 (Cody–Waite): k = RN(|x|·2/π) by the 1.5·2^52 shift (|k| < 2^20); π/2 =
 #   P1 + P2 + P3 + P4 + P5 with P1, P2 at 33 bits, so k·P1 and k·P2 are exact, and |x| − k·P1 is exact (a
 #   multiple of min(ulp(x), 2^-32) below 1 in magnitude). Fast path: (|x| − k·P1) − k·P2 = s + e (TwoSum),
@@ -1922,8 +1932,8 @@ fn _km_ph_reduce(ux, out): i64 {
     }
     k = 0;
     while (k < 9) {                               # limb k (weight 2^(32k)) is window word 8 − k
-        var hw = load64(&_KM_CR_TWOPI + 8 * (w + 8 - k));
-        var lw = load64(&_KM_CR_TWOPI + 8 * (w + 9 - k));
+        var hw = load64(_KM_CR_TWOPI + 8 * (w + 8 - k));
+        var lw = load64(_KM_CR_TWOPI + 8 * (w + 9 - k));
         var v = ((hw << s) | (lw >> (32 - s))) & 0xFFFFFFFF;
         var a = m0 * v;                           # < 2^64: the exact product, as an unsigned word
         var b = m1 * v;                           # < 2^53
@@ -1999,10 +2009,10 @@ fn _km_sc_eval(q, rh: f64, rl: f64, dr: f64): (f64, f64, f64) {
     var ai = i;
     if (i < 0) { ai = 0 - i; }
     var off = ai * 64;
-    var sa: f64 = load64(&_KM_CR_SC_T + off);
-    var sb: f64 = load64(&_KM_CR_SC_T + off + 8);
-    var ca: f64 = load64(&_KM_CR_SC_T + off + 32);
-    var cb: f64 = load64(&_KM_CR_SC_T + off + 40);
+    var sa: f64 = load64(_KM_CR_SC_T + off);
+    var sb: f64 = load64(_KM_CR_SC_T + off + 8);
+    var ca: f64 = load64(_KM_CR_SC_T + off + 32);
+    var cb: f64 = load64(_KM_CR_SC_T + off + 40);
     if (i < 0) {
         sa = -sa;
         sb = -sb;
@@ -2170,16 +2180,16 @@ fn _km_sc_acc_td(q, r0: f64, r1: f64, r2: f64, both, out) {
     var wh: f64 = -zh;                            # w = −t²
     var wm: f64 = -zm;
     var wl: f64 = -zl;
-    var ph: f64 = load64(&_KM_CR_EXP_ACC + 264);  # 1/13! (index 3·(13 − 2))
-    var pm: f64 = load64(&_KM_CR_EXP_ACC + 272);
-    var pl: f64 = load64(&_KM_CR_EXP_ACC + 280);
+    var ph: f64 = load64(_KM_CR_EXP_ACC + 264);  # 1/13! (index 3·(13 − 2))
+    var pm: f64 = load64(_KM_CR_EXP_ACC + 272);
+    var pl: f64 = load64(_KM_CR_EXP_ACC + 280);
     var k = 11;
     while (k >= 3) {                              # 1/k! + w·P for k = 11, 9, …, 3
         var ah, am, al = _km_td_mul(ph, pm, pl, wh, wm, wl);
         var off = (k - 2) * 24;
-        var ch: f64 = load64(&_KM_CR_EXP_ACC + off);
-        var cm: f64 = load64(&_KM_CR_EXP_ACC + off + 8);
-        var cl: f64 = load64(&_KM_CR_EXP_ACC + off + 16);
+        var ch: f64 = load64(_KM_CR_EXP_ACC + off);
+        var cm: f64 = load64(_KM_CR_EXP_ACC + off + 8);
+        var cl: f64 = load64(_KM_CR_EXP_ACC + off + 16);
         var bh, bm, bl = _km_td_add(ch, cm, cl, ah, am, al);
         ph = bh;
         pm = bm;
@@ -2189,16 +2199,16 @@ fn _km_sc_acc_td(q, r0: f64, r1: f64, r2: f64, both, out) {
     var sh1, sm1, sl1 = _km_td_mul(ph, pm, pl, wh, wm, wl);
     var sh2, sm2, sl2 = _km_td_add_d(sh1, sm1, sl1, 1.0);
     var snh, snm, snl = _km_td_mul(sh2, sm2, sl2, th, tm, tl);       # sin t
-    ph = load64(&_KM_CR_EXP_ACC + 240);           # 1/12!
-    pm = load64(&_KM_CR_EXP_ACC + 248);
-    pl = load64(&_KM_CR_EXP_ACC + 256);
+    ph = load64(_KM_CR_EXP_ACC + 240);           # 1/12!
+    pm = load64(_KM_CR_EXP_ACC + 248);
+    pl = load64(_KM_CR_EXP_ACC + 256);
     k = 10;
     while (k >= 2) {                              # 1/k! + w·P for k = 10, 8, …, 2
         var dh, dm, dl = _km_td_mul(ph, pm, pl, wh, wm, wl);
         var off2 = (k - 2) * 24;
-        var eh: f64 = load64(&_KM_CR_EXP_ACC + off2);
-        var em: f64 = load64(&_KM_CR_EXP_ACC + off2 + 8);
-        var el: f64 = load64(&_KM_CR_EXP_ACC + off2 + 16);
+        var eh: f64 = load64(_KM_CR_EXP_ACC + off2);
+        var em: f64 = load64(_KM_CR_EXP_ACC + off2 + 8);
+        var el: f64 = load64(_KM_CR_EXP_ACC + off2 + 16);
         var fh, fm, fl = _km_td_add(eh, em, el, dh, dm, dl);
         ph = fh;
         pm = fm;
@@ -2213,10 +2223,10 @@ fn _km_sc_acc_td(q, r0: f64, r1: f64, r2: f64, both, out) {
     var buf: f64[12];
     var g = 0;
     while (g < 2) {                               # S then C, each A + B + C + D renormalised
-        var xa: f64 = load64(&_KM_CR_SC_T + to + 32 * g);
-        var xb: f64 = load64(&_KM_CR_SC_T + to + 32 * g + 8);
-        var xc: f64 = load64(&_KM_CR_SC_T + to + 32 * g + 16);
-        var xd: f64 = load64(&_KM_CR_SC_T + to + 32 * g + 24);
+        var xa: f64 = load64(_KM_CR_SC_T + to + 32 * g);
+        var xb: f64 = load64(_KM_CR_SC_T + to + 32 * g + 8);
+        var xc: f64 = load64(_KM_CR_SC_T + to + 32 * g + 16);
+        var xd: f64 = load64(_KM_CR_SC_T + to + 32 * g + 24);
         var y0, y1a = _km_fast_two_sum(xa, xb);
         var y1, y2a = _km_fast_two_sum(y1a, xc);
         var y2: f64 = y2a + xd;
@@ -2258,7 +2268,7 @@ fn _km_cr_sin(x: f64): f64 {
     var ax = ux & 0x7FFFFFFFFFFFFFFF;
     if (ax < 0x3E50000000000000) { return x; }   # |x| < 2^-26
     if (ax >= 0x7FF0000000000000) {
-        if (ax > 0x7FF0000000000000) { return x; }
+        if (ax > 0x7FF0000000000000) { var q: f64 = x + x; return q; }
         var nan: f64 = _km_nan();               # the same quiet NaN on every target
         return nan;
     }
@@ -2305,7 +2315,7 @@ fn _km_cr_sin_fast(x: f64): (f64, i64) {
     var ax = ux & 0x7FFFFFFFFFFFFFFF;
     if (ax < 0x3E50000000000000) { return (x, 1); }
     if (ax >= 0x7FF0000000000000) {
-        if (ax > 0x7FF0000000000000) { return (x, 1); }
+        if (ax > 0x7FF0000000000000) { var q: f64 = x + x; return (q, 1); }
         var nan: f64 = _km_nan();
         return (nan, 1);
     }
@@ -2324,7 +2334,7 @@ fn _km_cr_sin_acc(x: f64): f64 {
     var ax = ux & 0x7FFFFFFFFFFFFFFF;
     if (ax < 0x3E50000000000000) { return x; }
     if (ax >= 0x7FF0000000000000) {
-        if (ax > 0x7FF0000000000000) { return x; }
+        if (ax > 0x7FF0000000000000) { var q: f64 = x + x; return q; }
         var nan: f64 = _km_nan();
         return nan;
     }
@@ -2339,7 +2349,7 @@ fn _km_cr_cos(x: f64): f64 {
     var ax = load64(&x) & 0x7FFFFFFFFFFFFFFF;
     if (ax < 0x3E40000000000000) { return 1.0; }   # |x| < 2^-27
     if (ax >= 0x7FF0000000000000) {
-        if (ax > 0x7FF0000000000000) { return x; }
+        if (ax > 0x7FF0000000000000) { var q: f64 = x + x; return q; }
         var nan: f64 = _km_nan();
         return nan;
     }
@@ -2384,7 +2394,7 @@ fn _km_cr_cos_fast(x: f64): (f64, i64) {
     var ax = load64(&x) & 0x7FFFFFFFFFFFFFFF;
     if (ax < 0x3E40000000000000) { return (1.0, 1); }
     if (ax >= 0x7FF0000000000000) {
-        if (ax > 0x7FF0000000000000) { return (x, 1); }
+        if (ax > 0x7FF0000000000000) { var q: f64 = x + x; return (q, 1); }
         var nan: f64 = _km_nan();
         return (nan, 1);
     }
@@ -2401,7 +2411,7 @@ fn _km_cr_cos_acc(x: f64): f64 {
     var ax = load64(&x) & 0x7FFFFFFFFFFFFFFF;
     if (ax < 0x3E40000000000000) { return 1.0; }
     if (ax >= 0x7FF0000000000000) {
-        if (ax > 0x7FF0000000000000) { return x; }
+        if (ax > 0x7FF0000000000000) { var q: f64 = x + x; return q; }
         var nan: f64 = _km_nan();
         return nan;
     }
@@ -2451,10 +2461,10 @@ fn _km_sincos_core(ax): (f64, f64, i64) {
     var ai = i;
     if (i < 0) { ai = 0 - i; }
     var off = ai * 64;
-    var sa: f64 = load64(&_KM_CR_SC_T + off);
-    var sb: f64 = load64(&_KM_CR_SC_T + off + 8);
-    var ca: f64 = load64(&_KM_CR_SC_T + off + 32);
-    var cb: f64 = load64(&_KM_CR_SC_T + off + 40);
+    var sa: f64 = load64(_KM_CR_SC_T + off);
+    var sb: f64 = load64(_KM_CR_SC_T + off + 8);
+    var ca: f64 = load64(_KM_CR_SC_T + off + 32);
+    var cb: f64 = load64(_KM_CR_SC_T + off + 40);
     if (i < 0) {
         sa = -sa;
         sb = -sb;
@@ -2561,7 +2571,7 @@ fn _km_cr_sincos_fast(x: f64): (f64, f64, i64) {
     var ax = ux & 0x7FFFFFFFFFFFFFFF;
     if (ax < 0x3E40000000000000) { return (x, 1.0, 1); }   # |x| < 2^-27
     if (ax >= 0x7FF0000000000000) {
-        if (ax > 0x7FF0000000000000) { return (x, x, 1); }
+        if (ax > 0x7FF0000000000000) { var q: f64 = x + x; return (q, q, 1); }
         var nan: f64 = _km_nan();
         return (nan, nan, 1);
     }
@@ -2578,7 +2588,7 @@ fn _km_cr_sincos_acc(x: f64): (f64, f64) {
     var ax = ux & 0x7FFFFFFFFFFFFFFF;
     if (ax < 0x3E40000000000000) { return (x, 1.0); }
     if (ax >= 0x7FF0000000000000) {
-        if (ax > 0x7FF0000000000000) { return (x, x); }
+        if (ax > 0x7FF0000000000000) { var q: f64 = x + x; return (q, q); }
         var nan: f64 = _km_nan();
         return (nan, nan);
     }
@@ -2671,8 +2681,8 @@ fn _km_atan_core(nh: f64, nl: f64, dh: f64, dl: f64, oct): (f64, f64, f64) {
     var a9: f64 = _KM_CR_SC_A9;
     var z: f64 = qh * qh;
     var pz: f64 = ((qh * z) * (a3 + (z * (a5 + (z * (a7 + (z * a9))))))) - (ql * z);
-    var ah: f64 = load64(&_KM_CR_ATAN_T + 24 * j);
-    var am: f64 = load64(&_KM_CR_ATAN_T + 24 * j + 8);
+    var ah: f64 = load64(_KM_CR_ATAN_T + 24 * j);
+    var am: f64 = load64(_KM_CR_ATAN_T + 24 * j + 8);
     var oh: f64 = 0.0;
     var om: f64 = 0.0;
     var sg: f64 = 1.0;
@@ -2783,16 +2793,16 @@ fn _km_atan_acc_td(n0: f64, n1: f64, n2: f64, d0: f64, d1: f64, d2: f64, oct, ou
     var dm: f64 = db[1];
     var dl: f64 = db[2];
     var wh, wm, wl = _km_td_mul(dh, dm, dl, dh, dm, dl);
-    var ph: f64 = load64(&_KM_CR_ATAN_ACC + 168);  # 1/17 (index 3·(8 − 1))
-    var pm: f64 = load64(&_KM_CR_ATAN_ACC + 176);
-    var pl: f64 = load64(&_KM_CR_ATAN_ACC + 184);
+    var ph: f64 = load64(_KM_CR_ATAN_ACC + 168);  # 1/17 (index 3·(8 − 1))
+    var pm: f64 = load64(_KM_CR_ATAN_ACC + 176);
+    var pl: f64 = load64(_KM_CR_ATAN_ACC + 184);
     var k = 7;
     while (k >= 1) {                              # (−1)^k/(2k + 1) + w·P
         var th, tm, tl = _km_td_mul(ph, pm, pl, wh, wm, wl);
         var off = (k - 1) * 24;
-        var ch: f64 = load64(&_KM_CR_ATAN_ACC + off);
-        var cm: f64 = load64(&_KM_CR_ATAN_ACC + off + 8);
-        var cl: f64 = load64(&_KM_CR_ATAN_ACC + off + 16);
+        var ch: f64 = load64(_KM_CR_ATAN_ACC + off);
+        var cm: f64 = load64(_KM_CR_ATAN_ACC + off + 8);
+        var cl: f64 = load64(_KM_CR_ATAN_ACC + off + 16);
         var uh, um, ul = _km_td_add(ch, cm, cl, th, tm, tl);
         ph = uh;
         pm = um;
@@ -2802,9 +2812,9 @@ fn _km_atan_acc_td(n0: f64, n1: f64, n2: f64, d0: f64, d1: f64, d2: f64, oct, ou
     var vh, vm, vl = _km_td_mul(wh, wm, wl, ph, pm, pl);
     var xh, xm, xl = _km_td_mul(vh, vm, vl, dh, dm, dl);
     var th2, tm2, tl2 = _km_td_add(dh, dm, dl, xh, xm, xl);          # atan δ
-    var ah: f64 = load64(&_KM_CR_ATAN_T + 24 * j);
-    var am: f64 = load64(&_KM_CR_ATAN_T + 24 * j + 8);
-    var al: f64 = load64(&_KM_CR_ATAN_T + 24 * j + 16);
+    var ah: f64 = load64(_KM_CR_ATAN_T + 24 * j);
+    var am: f64 = load64(_KM_CR_ATAN_T + 24 * j + 8);
+    var al: f64 = load64(_KM_CR_ATAN_T + 24 * j + 16);
     var gh, gm, gl = _km_td_add(ah, am, al, th2, tm2, tl2);          # θ
     if (oct == 0) {
         store64(out, gh);
@@ -2921,15 +2931,16 @@ fn _km_atan2_pos(ay, ax, xneg, acc): (f64, i64) {
 }
 
 # The special values of atan2 (C99 Annex F, as glibc and Rust's f64::atan2): (result, 1), or (0, 0) for finite
-# nonzero y and x. A NaN argument is returned as it is (y's first).
+# nonzero y and x. A NaN argument gives x + y, glibc's operation: the NaN quieted, its sign and payload kept (2.0.2;
+# where both are NaN, the target's rule picks one).
 #must_use
 fn _km_atan2_special(y: f64, x: f64): (f64, i64) {
     var uy = load64(&y);
     var ux = load64(&x);
     var ay = uy & 0x7FFFFFFFFFFFFFFF;
     var ax = ux & 0x7FFFFFFFFFFFFFFF;
-    if (ay > 0x7FF0000000000000) { return (y, 1); }
-    if (ax > 0x7FF0000000000000) { return (x, 1); }
+    if (ay > 0x7FF0000000000000) { var qy: f64 = x + y; return (qy, 1); }
+    if (ax > 0x7FF0000000000000) { var qx: f64 = x + y; return (qx, 1); }
     var r: f64 = 0.0;
     var found = 0;
     if (ay == 0) {                                # atan2(±0, x): ±0 for x ≥ +0, ±π for x ≤ −0
@@ -3146,8 +3157,8 @@ fn _km_cr_acos(x: f64): f64 {
     var a9: f64 = _KM_CR_SC_A9;
     var z: f64 = qh * qh;
     var pz: f64 = ((qh * z) * (a3 + (z * (a5 + (z * (a7 + (z * a9))))))) - (ql * z);
-    var ah: f64 = load64(&_KM_CR_ATAN_T + 24 * j);
-    var am: f64 = load64(&_KM_CR_ATAN_T + 24 * j + 8);
+    var ah: f64 = load64(_KM_CR_ATAN_T + 24 * j);
+    var am: f64 = load64(_KM_CR_ATAN_T + 24 * j + 8);
     var oh: f64 = 0.0;
     var om: f64 = 0.0;
     var sg: f64 = 1.0;
@@ -3183,7 +3194,7 @@ fn _km_cr_acos(x: f64): f64 {
 #must_use
 fn _km_acos_special(x: f64): (f64, i64) {
     var ax = load64(&x) & 0x7FFFFFFFFFFFFFFF;
-    if (ax > 0x7FF0000000000000) { return (x, 1); }
+    if (ax > 0x7FF0000000000000) { var q: f64 = x + x; return (q, 1); }
     if (ax > 0x3FF0000000000000) {
         var nan: f64 = _km_nan();
         return (nan, 1);
@@ -3344,17 +3355,17 @@ fn _km_acos_acc_td(x: f64, out) {
 # pow and atan2 (two arguments, so no exhaustive worst-case search exists), the accurate path is proven correct for
 # results not within 2^-150 (relative) of a midpoint; a random pair is that close with probability about 2^-96.
 # scripts/oracle/cr_verify.py checks it against MPFR (mpfr_ref.scaled_exp2: 2^f to 400 bits, bounded from both sides) on
-# x86_64 ELF, x86_64 PE and aarch64. Special values: x NaN, ±0 or ±∞ gives x for every finite y (scaleB's semantics: the
-# caller's N₀ itself); y NaN gives NaN; y = +∞ gives ±∞ for x ≠ 0 and NaN for x = 0, y = −∞ gives ±0 for finite x and
-# NaN for x = ±∞ (x·2^y as IEEE multiplication would); |y| > 2200 is ±∞ or ±0 with no arithmetic (|x|·2^y is then above
-# 2^1126 or below 2^-1176). Entry points as for exp: _km_cr_exp2_scaled, _km_cr_exp2_scaled_fast and
-# _km_cr_exp2_scaled_acc.
+# x86_64 ELF, x86_64 PE and aarch64. Special values: a NaN x or y gives x + y, the NaN quieted (2.0.2); x ±0 or ±∞ gives
+# x for every finite y (scaleB's semantics: the caller's N₀ itself); y = +∞ gives ±∞ for x ≠ 0 and NaN for x = 0, y = −∞
+# gives ±0 for finite x and NaN for x = ±∞ (x·2^y as IEEE multiplication would); |y| > 2200 is ±∞ or ±0 with no
+# arithmetic (|x|·2^y is then above 2^1126 or below 2^-1176). Entry points as for exp: _km_cr_exp2_scaled,
+# _km_cr_exp2_scaled_fast and _km_cr_exp2_scaled_acc.
 
 # The special values of x·2^y: (result, 1), or (0, 0) for a finite nonzero x and a finite y with |y| ≤ 2200.
 #must_use
 fn _km_e2s_special(x: f64, y: f64): (f64, i64) {
-    if (x != x) { return (x, 1); }
-    if (y != y) { return (y, 1); }
+    if (x != x) { var qx: f64 = x + y; return (qx, 1); }
+    if (y != y) { var qy: f64 = x + y; return (qy, 1); }
     var dx: f64 = x - x;
     var dy: f64 = y - y;
     if (dy != 0.0) {                              # y = ±∞
@@ -3516,12 +3527,13 @@ fn _km_cr_exp2_scaled_acc(x: f64, y: f64): f64 {
 # scaling, subnormal results at the 2^-1074 grid, overflow ±∞). No rounding test is needed: 2^(1/6) is irrational, and
 # scripts/oracle/mathx_tables.py proves from its continued fraction that every x·2^(1/6) is at least 2^-55.1 ulp from
 # a rounding boundary (normal, subnormal or the overflow threshold), so the triple-double's rounding is the correct one
-# for every double x. x NaN, ±0 or ±∞ gives x (Rust's σ·RN(2^(1/6)) there).
+# for every double x. x ±0 or ±∞ gives x and a NaN x that NaN quieted, all three as x + x (Rust's σ·RN(2^(1/6))
+# there; 2.0.2).
 #must_use
 fn _km_cr_sixth_root2_mul(x: f64): f64 {
     var ux = load64(&x);
     var ax = ux & 0x7FFFFFFFFFFFFFFF;
-    if (ax == 0 || ax >= 0x7FF0000000000000) { return x; }
+    if (ax == 0 || ax >= 0x7FF0000000000000) { var q: f64 = x + x; return q; }
     var s, e = _km_frexp(ax);
     var ch: f64 = _KM_CR_ROOT6_2_H;
     var cm: f64 = _KM_CR_ROOT6_2_M;
@@ -3589,7 +3601,7 @@ fn _km_cr_hundredth_div_acc(x: f64): f64 {
     var ux = load64(&x);
     var ax = ux & 0x7FFFFFFFFFFFFFFF;
     var sign = ux & 0x8000000000000000;
-    if (ax > 0x7FF0000000000000) { return x; }                    # NaN
+    if (ax > 0x7FF0000000000000) { var q: f64 = x + x; return q; }      # NaN: quieted
     if (ax == 0x7FF0000000000000) {                               # ±∞ → ±0
         var z: f64 = sign;
         return z;
@@ -5924,9 +5936,9 @@ fn _km_cr_mul_sqrt_ratio(w: f64, x: f64, y: f64, e): f64 {
 #   by scripts/oracle/mathx_tables.py, which bisects the edges with MPFR: _KM_CR_EXPUX_OVF … _KM_CR_EXP10UX_UNF). e^x −
 #   1 tends to −1 and never underflows. |x| reaches about 3.2·10¹⁸ (e^x) and 1.4·10¹⁸ (10^x).
 # - Specials, as IEEE's exp, expm1 and exp10: ±0 gives 1 (e^x − 1: ±0, the sign kept), +∞ gives +∞, −∞ gives +0 (e^x −
-#   1: −1), NaN gives NaN, each with e = 0. A tiny x gives 1 (e^x: xe < −54, so |x| < 2^-54; 10^x: xe < −56, |x·ln 10| <
-#   2^-54.8), and x itself for e^x − 1 at any exponent below (xe < −54, |x| < 2^-53: x²/2 + … is below half an ulp of x,
-#   and below a quarter of it, the gap to the binade below, where |x| is a power of two).
+#   1: −1), NaN gives xs + xs, quieted (2.0.2), each with e = 0. A tiny x gives 1 (e^x: xe < −54, so |x| < 2^-54; 10^x:
+#   xe < −56, |x·ln 10| < 2^-54.8), and x itself for e^x − 1 at any exponent below (xe < −54, |x| < 2^-53: x²/2 + … is
+#   below half an ulp of x, and below a quarter of it, the gap to the binade below, where |x| is a power of two).
 # - Tiers (x is a 53-bit number at any exponent):
 #   - binary64's own range (e^x: |x| ≤ 708; 10^x: |x| ≤ 307; e^x − 1: x ≤ 708): x is a double with a normal result, and
 #     the result IS _km_cr_exp(x), _km_cr_exp10(x) or _km_cr_expm1(x) (their two paths and proofs, ADR 0006), its pair
@@ -5989,7 +6001,7 @@ fn _km_cr_mul_sqrt_ratio(w: f64, x: f64, y: f64, e): f64 {
 fn _km_expux_edge(xs: f64, xe, sel): (f64, i64, i64) {
     var dx: f64 = xs - xs;
     if (dx != 0.0) {                                # ±∞ or NaN
-        if (xs != xs || xs > 0.0) { return (xs, 0, 1); }
+        if (xs != xs || xs > 0.0) { var q: f64 = xs + xs; return (q, 0, 1); }
         return (0.0, 0, 1);
     }
     if (xs == 0.0) { return (1.0, 0, 1); }
@@ -6029,8 +6041,8 @@ fn _km_exp_core_r(r: f64, rl: f64, ti): (f64, f64) {
     var p5: f64 = _KM_CR_EXP_P5;
     var z: f64 = r * r;
     var q: f64 = (z * (0.5 + (r * p3))) + ((z * z) * (p4 + (r * p5)));
-    var a: f64 = load64(&_KM_CR_EXP_T + ti);
-    var b: f64 = load64(&_KM_CR_EXP_T + ti + 8);
+    var a: f64 = load64(_KM_CR_EXP_T + ti);
+    var b: f64 = load64(_KM_CR_EXP_T + ti + 8);
     var p1: f64 = a * r1;
     var hi: f64 = a + p1;
     var e1: f64 = p1 - (hi - a);
@@ -6042,16 +6054,16 @@ fn _km_exp_core_r(r: f64, rl: f64, ti): (f64, f64) {
 # The tail of _km_exp_acc_core from the reduced triple-double argument: e^(r0 + r1 + r2)·2^(j/512) as (h, m, l) at
 # out[0..2], ti = 32·j (its bound: 2^-155 measured).
 fn _km_exp_acc_r(r0: f64, r1: f64, r2: f64, ti, out) {
-    var sh: f64 = load64(&_KM_CR_EXP_ACC + 216);    # 1/11! (index 3·(11 − 2))
-    var sm: f64 = load64(&_KM_CR_EXP_ACC + 224);
-    var sl: f64 = load64(&_KM_CR_EXP_ACC + 232);
+    var sh: f64 = load64(_KM_CR_EXP_ACC + 216);    # 1/11! (index 3·(11 − 2))
+    var sm: f64 = load64(_KM_CR_EXP_ACC + 224);
+    var sl: f64 = load64(_KM_CR_EXP_ACC + 232);
     var n = 10;
     while (n >= 2) {
         var th, tm, tl = _km_td_mul(r0, r1, r2, sh, sm, sl);
         var off = (n - 2) * 24;
-        var ch: f64 = load64(&_KM_CR_EXP_ACC + off);
-        var cm: f64 = load64(&_KM_CR_EXP_ACC + off + 8);
-        var cl: f64 = load64(&_KM_CR_EXP_ACC + off + 16);
+        var ch: f64 = load64(_KM_CR_EXP_ACC + off);
+        var cm: f64 = load64(_KM_CR_EXP_ACC + off + 8);
+        var cl: f64 = load64(_KM_CR_EXP_ACC + off + 16);
         var uh, um, ul = _km_td_add(ch, cm, cl, th, tm, tl);
         sh = uh;
         sm = um;
@@ -6061,10 +6073,10 @@ fn _km_exp_acc_r(r0: f64, r1: f64, r2: f64, ti, out) {
     var vh, vm, vl = _km_td_mul(r0, r1, r2, sh, sm, sl);
     var wh, wm, wl = _km_td_add_d(vh, vm, vl, 1.0);
     var ph, pm, pl = _km_td_mul(r0, r1, r2, wh, wm, wl);     # e^r − 1
-    var ta: f64 = load64(&_KM_CR_EXP_T + ti);
-    var tb: f64 = load64(&_KM_CR_EXP_T + ti + 8);
-    var tc: f64 = load64(&_KM_CR_EXP_T + ti + 16);
-    var td: f64 = load64(&_KM_CR_EXP_T + ti + 24);
+    var ta: f64 = load64(_KM_CR_EXP_T + ti);
+    var tb: f64 = load64(_KM_CR_EXP_T + ti + 8);
+    var tc: f64 = load64(_KM_CR_EXP_T + ti + 16);
+    var td: f64 = load64(_KM_CR_EXP_T + ti + 24);
     var t0, t1a = _km_fast_two_sum(ta, tb);
     var t1, t2a = _km_fast_two_sum(t1a, tc);
     var t2: f64 = t2a + td;
@@ -6087,8 +6099,8 @@ fn _km_expux_reduce(xs: f64, xe, sel, out): (i64, i64) {
     var p = xe - 9;                                 # the window: bits p + 1 … p + 288 of C·2^-75
     var w = p >> 5;
     var s = p & 31;
-    var tb = &_KM_CR_EXPUX_C;
-    if (sel == 1) { tb = &_KM_CR_EXP10UX_C; }
+    var tb = _KM_CR_EXPUX_C;
+    if (sel == 1) { tb = _KM_CR_EXP10UX_C; }
     var col: i64[11];
     var k = 0;
     while (k < 11) {
@@ -6340,7 +6352,7 @@ fn _km_expux_any(xs: f64, xe, sel, mode): (f64, i64, i64) {
     if (sel == 2) {
         var dx: f64 = xs - xs;
         if (dx != 0.0) {                            # ±∞ or NaN
-            if (xs != xs || xs > 0.0) { return (xs, 0, 1); }
+            if (xs != xs || xs > 0.0) { var q: f64 = xs + xs; return (q, 0, 1); }
             return (-1.0, 0, 1);
         }
         if (xs == 0.0) { return (xs, 0, 1); }       # ±0

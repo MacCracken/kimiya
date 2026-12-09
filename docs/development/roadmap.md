@@ -125,3 +125,16 @@ None of these breaks an existing call.
 - [ ] Faster name lookups (2.0.1's review): generated sorted indexes for `lookup_half_reaction` and
   `lookup_ionic_radius` (`src/electrochemistry.cyr`, `src/inorganic.cyr`: a linear scan at about 4 ns a row today), and
   a per-first-byte index for the element symbols.
+
+### 3.0 — breaking
+
+- [ ] Prefix the bare public functions with `km_`, the Cyrius form of the crate's module path (CLAUDE.md already gives
+  every public global the `KM_` prefix and the structs and enums carry `Km`). `dist/kimiya.cyr` at 2.0.2 has 215
+  public fns with neither `km_` nor `_` (`absorbance`, `activity`, `adiabatic_flame_temperature`, …). A bundle shares
+  one namespace with its consumers, and two of these names collide with tanmatra 2.0.2's (also in its 2.1.0 tree):
+  `decay_constant(half_life: f64): Result` (`src/nuclear.cyr`; tanmatra `src/decay.cyr`) and the four-argument
+  `q_value` (`src/nuclear.cyr`; tanmatra `src/reaction.cyr`). Both pairs have the same arity, so at cyrius 6.7.18 a
+  program that links both bundles compiles with only a `duplicate fn … last definition wins` warning, and one library
+  silently calls the other's function (bhava's atomic_time bridge, or any program beside tanmatra). Breaking: the
+  2.x names stay until 3.0, and the rename is coordinated with tanmatra's own prefixing. Found by bhava's sibling survey
+  (2026-12-08).
