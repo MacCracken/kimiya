@@ -254,6 +254,7 @@ fn _par_element(fp, fl): i64 {
     if (_par_in_n != 1) { return 0 - 1; }
     if (_par_eq(fp, fl, "element::lookup_by_number") == 1) {
         _par_got_element(element_lookup_by_number(_par_in(0)));
+        _par_map_41(0);
         return 1;
     }
     if (_par_eq(fp, fl, "element::lookup_properties") == 1) {
@@ -264,6 +265,7 @@ fn _par_element(fp, fl): i64 {
         var sym = _par_in_cstr(0);
         if (sym == 0) { return 0 - 1; }
         _par_got_element(element_lookup_by_symbol(sym));
+        _par_map_41(0);
         return 1;
     }
     return 0;
@@ -308,6 +310,7 @@ fn _par_molecule(fp, fl): i64 {
     if (_par_eq(fp, fl, "Molecule::molecular_weight") == 1) {
         var t, v = m.molecular_weight();
         if (is_ok(t) == 1) { _par_got_f(v); } else { _par_got_err(v); }
+        _par_map_41(1);
         return 1;
     }
     if (_par_eq(fp, fl, "Molecule::formula") == 1) {
@@ -1766,6 +1769,19 @@ fn _par_map_toks(adr, tag): i64 {
     return 1;
 }
 
+# ADR 0002 #41: a row whose note names the port's result on the CIAAW's atomic weights of He and Be,
+# `[ADR 0002 #41: … (<golden tokens>)]`, judged by _par_map_toks and counted for element (molecule = 0) or
+# molecule (1). stoichiometry's and isotope_pattern's rows with those elements stay under #24's, #26's and
+# #23's notes, which name the port's result whatever moved it.
+var _par_adr41_element = 0;
+var _par_adr41_mw = 0;
+fn _par_map_41(molecule) {
+    _par_map_toks(41, "[ADR 0002 #41:");
+    if (_par_mapped != 41) { return 0; }
+    if (molecule == 1) { _par_adr41_mw = _par_adr41_mw + 1; } else { _par_adr41_element = _par_adr41_element + 1; }
+    return 0;
+}
+
 # ── nuclear (M4c) ───────────────────────────────────────────────────────────────────
 
 # ADR 0002 #3: semi_empirical_binding_energy rows where the oracle's NaN (z > a or a = 0) is the port's
@@ -3135,6 +3151,8 @@ fn _par_accepted(fp, fl, ip, il): i64 {
     # Shomate polynomials'; #35 (B5) the exp / exp10 arguments'; #36 … #38 (B6) the FFT's, find_peaks' and the flame's;
     # #39 (B7) balance_equation's whole result on unbounded integers.
     if (_par_mapped >= 13 && _par_mapped <= 39) { return 2; }
+    # ADR 0002 #41: a lookup or a molecular weight with He or Be, on the CIAAW's weights.
+    if (_par_mapped == 41) { return 2; }
     # ADR 0002 #7 (M4f): an oxidation-state row whose note names the port's exact rational states, or a balancing row
     # whose f64 matrix has no integer counterpart (the oracle's Err(InvalidInput)).
     if (_par_mapped == 7) { return 2; }
@@ -3147,13 +3165,14 @@ fn _par_accepted(fp, fl, ip, il): i64 {
 # 1 for an ADR whose accepted rows are counted but not printed row by row: ADR 0002 #4's Antoine mapping, #13 … #22's
 # exact-value rows (M4c … M4e-3; about 17,000 rows between them), #23's isotope rows (M4e-4), #7's oxidation-state
 # and balancing rows (M4f), #24 … #26's stoichiometry rows (M4f-2), #27 / #28's (the overflow audit's B1), #29 /
-# #30's (B2), #31 / #32's (B3), #33 / #34's (B4), #35's (B5), #36 … #38's (B6) and #39's (B7), each
+# #30's (B2), #31 / #32's (B3), #33 / #34's (B4), #35's (B5), #36 … #38's (B6), #39's (B7) and #41's, each
 # summarised by _par_module_done with its count; the validate.py proofs check every one of them. ADR 0002 #12's CFSE
 # rows (13) and #3's SEMF rows (23) are printed by name.
 #must_use
 fn _par_accepted_quiet(adr): i64 {
     if (adr == 2 && _par_mapped == 2) { return 1; }
     if (adr == 2 && _par_mapped >= 13 && _par_mapped <= 39) { return 1; }
+    if (adr == 2 && _par_mapped == 41) { return 1; }
     if (adr == 2 && _par_mapped == 7) { return 1; }
     if (adr == 2 && _par_mapped == 102) { return 1; }
     return 0;
@@ -3178,6 +3197,14 @@ fn _par_accepted_bits(adr): i64 {
 # after reaction and solution (per function); B6: #36's and #37's after spectroscopy, #38's after thermochem; B7: #39's
 # after stoichiometry.
 fn _par_module_done(mp, ml) {
+    if (_par_eq(mp, ml, "element") == 1 || _par_eq(mp, ml, "molecule") == 1) {
+        var n41 = _par_adr41_element;
+        if (_par_eq(mp, ml, "molecule") == 1) { n41 = _par_adr41_mw; }
+        _par_puts("  ADR 0002 #41 the CIAAW's abridged atomic weights of He and Be: ");
+        fmt_int(n41);
+        println(" rows (accepted, ADR 2, counted, not listed)");
+        return 0;
+    }
     if (_par_eq(mp, ml, "sensitivity") == 1) {
         _par_puts("  ADR 0002 #2 the validated gradients: ");
         fmt_int(_par_adr2_keq + _par_adr2_arr + _par_adr2_nernst + _par_adr2_gibbs);

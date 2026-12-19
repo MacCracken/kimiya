@@ -2,12 +2,12 @@
 
 **Kimiya** (كيمياء — Arabic for "alchemy", the root of "chemistry") — chemistry engine for the [AGNOS](https://github.com/MacCracken/agnosticos) ecosystem.
 
-Kimiya **2.0.1** is a Cyrius library: a parity port of the Rust crate **1.2.0** (tag `1.2.0`, the crates.io release),
+Kimiya **2.0.3** is a Cyrius library: a parity port of the Rust crate **1.2.0** (tag `1.2.0`, the crates.io release),
 which stays frozen in [`rust-old/`](rust-old/) as the reference implementation. Every function is checked against it
 value by value:
 - **the golden corpus**: 389,119 rows over 22 modules, identical on x86_64 Linux, x86_64 Windows PE and aarch64.
-  342,485 match the oracle within their tolerance class (almost all bit for bit). The other 46,634 differ on purpose:
-  ADR 0002's API changes, and ADR 0006's correctly rounded values where glibc's are not
+  342,418 match the oracle within their tolerance class (almost all bit for bit). The other 46,701 differ on purpose:
+  ADR 0002's documented changes, and ADR 0006's correctly rounded values where glibc's are not
   ([port parity](docs/development/port-parity.md));
 - **the Rust tests**: all 688 are accounted for, 652 of them ported
   ([Rust-test ledger](docs/development/rust-parity.md));
@@ -66,7 +66,7 @@ modules = ["dist/hisab.cyr"]
 
 [deps.kimiya]
 git = "https://github.com/MacCracken/kimiya.git"
-tag = "2.0.1"
+tag = "2.0.3"
 modules = ["dist/kimiya.cyr"]
 ```
 

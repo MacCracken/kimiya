@@ -15,7 +15,8 @@
 
 use std::collections::BTreeSet;
 
-use crate::tsv::{Class, Module, Tok, e, f, i, s};
+use crate::t_element::port_weight;
+use crate::tsv::{Class, Module, Tok, e, f, i, s, tokens_note};
 use kimiya::element::{
     ELEMENTS, Element, ElementCategory, ElementProperties, lookup_by_number, lookup_by_symbol,
     lookup_properties,
@@ -87,19 +88,30 @@ fn symbol_probes() -> Vec<String> {
     probes
 }
 
+/// An element lookup's row, noted with the port's result where its atomic weight is not the oracle's (ADR 0002 #41).
+fn element_row(m: &mut Module, name: &str, ins: &[Tok], el: Option<&Element>) {
+    let outs = element_toks(el);
+    if let Some(e_) = el {
+        let w = port_weight(e_.atomic_number, e_.atomic_mass);
+        if w.to_bits() != e_.atomic_mass.to_bits() {
+            let mut port = element_toks(el);
+            port[3] = f(w);
+            let note = format!("ADR 0002 #41: with the CIAAW's abridged atomic weight the port returns {}", tokens_note(&port));
+            m.row_noted(name, Class::A, ins, &outs, &note);
+            return;
+        }
+    }
+    m.row(name, Class::A, ins, &outs);
+}
+
 pub fn emit() -> Module {
     let mut m = Module::new("element");
     for z in 0..=u8::MAX {
-        m.row(
-            "element::lookup_by_number",
-            Class::A,
-            &[i(z)],
-            &element_toks(lookup_by_number(z)),
-        );
+        element_row(&mut m, "element::lookup_by_number", &[i(z)], lookup_by_number(z));
     }
     for sym in symbol_probes() {
-        let out = element_toks(lookup_by_symbol(&sym));
-        m.row("element::lookup_by_symbol", Class::A, &[s(sym)], &out);
+        let el = lookup_by_symbol(&sym);
+        element_row(&mut m, "element::lookup_by_symbol", &[s(sym)], el);
     }
     for z in 0..=u8::MAX {
         m.row(

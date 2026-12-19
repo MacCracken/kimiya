@@ -48,6 +48,7 @@ use std::hint::black_box as bb;
 
 use crate::audit;
 use crate::exact::{cr_bohr_level, cr_hundredth_div, cr_reduced_mass, cr_rydberg, cr_transition};
+use crate::t_element::port_weight;
 use crate::grids::{Rng, decades, pow2};
 use crate::m_reaction::{edges, res};
 use crate::t_spectroscopy::{Iso, new_abundances};
@@ -373,8 +374,13 @@ fn rotor(m: &mut Module, j: u32, b: f64) {
 /// (0.5), `ISOTOPE_PRUNE_REL` (10⁻¹²) and `ISOTOPE_REPORT_REL` (0.001) typed: the pruned convolution, the stable
 /// `sort_by(total_cmp)`, the binning, `fold(0.0, max)` and the two `retain`s. With the oracle's `isotope_abundances` it
 /// must give the oracle's result on every row (`pattern` checks it), so with ADR 0002 #23's table it gives the port's.
+/// `weigh(z, w)` is the weight of an element without isotopes there, w in the oracle: w itself, or ADR 0002 #41's.
 /// The Err is the variant's name.
-fn pattern_replica(atoms: &[(u8, u32)], table: &dyn Fn(u8) -> Vec<(f64, f64)>) -> Result<Vec<(f64, f64)>, &'static str> {
+fn pattern_replica(
+    atoms: &[(u8, u32)],
+    table: &dyn Fn(u8) -> Vec<(f64, f64)>,
+    weigh: fn(u8, f64) -> f64,
+) -> Result<Vec<(f64, f64)>, &'static str> {
     if atoms.is_empty() {
         return Err("InvalidInput");
     }
@@ -386,7 +392,7 @@ fn pattern_replica(atoms: &[(u8, u32)], table: &dyn Fn(u8) -> Vec<(f64, f64)>) -
             let Some(elem) = kimiya::element::lookup_by_number(z) else {
                 return Err("InvalidElement");
             };
-            let shift = f64::from(count) * elem.atomic_mass;
+            let shift = f64::from(count) * weigh(z, elem.atomic_mass);
             for peak in &mut pattern {
                 peak.0 += shift;
             }
@@ -477,9 +483,9 @@ fn pattern(m: &mut Module, isos: &[Iso], atoms: &[(u8, u32)]) {
         Ok(p) => pairs_toks(Ok(&p)),
         Err(e_) => vec![err(&e_)],
     };
-    let rust = pattern_replica(atoms, &|z| isotope_abundances(z).to_vec());
+    let rust = pattern_replica(atoms, &|z| isotope_abundances(z).to_vec(), |_, w| w);
     assert!(same_toks(&pairs_toks(rust.as_deref().map_err(|e| *e)), &outs), "isotope_pattern replica disagrees with the oracle: {atoms:?}");
-    let port = pattern_replica(atoms, &|z| new_abundances(isos, z));
+    let port = pattern_replica(atoms, &|z| new_abundances(isos, z), port_weight);
     row23(m, "spectroscopy::isotope_pattern", Class::B, &ins, &outs, &pairs_toks(port.as_deref().map_err(|e| *e)));
 }
 

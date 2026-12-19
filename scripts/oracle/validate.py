@@ -481,6 +481,24 @@ for b in literal_blocks("ELEMENT_PROPERTIES", "ElementProperties"):
                                        float(f_["electron_affinity"]), float(f_["covalent_radius_pm"]), states)
 check(sorted(ELEMS) == list(range(1, 119)), f"element.rs: ELEMENTS parsed as Z {sorted(ELEMS)[:3]}.. ({len(ELEMS)})")
 check(len(PROPS) == 32, f"element.rs: ELEMENT_PROPERTIES parsed as {len(PROPS)} rows")
+# ADR 0002 #41: the port's atomic weights of He and Be are the CIAAW's abridged values, 4.0026 ± 0.0001 and 9.0122 ± 0.0001
+# (https://www.ciaaw.org/abridged-atomic-weights.htm); Rust's literals lie outside those uncertainties.
+W41 = {2: 4.0026, 4: 9.0122}
+check(all(abs(Fraction(str(ELEMS[z][3])) - Fraction(str(w))) > Fraction(1, 10000) for z, w in W41.items()), "#41: a weight that needed no correction")
+def port_weight(z): return W41.get(z, ELEMS[z][3])
+_w = (root / "src/element_data.cyr").read_text()
+_w = _w[_w.index("var KM_ELEMENT_ATOMIC_MASS"):]
+check([float(x) for x in re.findall(r"^    ([\d.]+),", _w[:_w.index("\n};")], re.M)] == [port_weight(z) for z in range(1, 119)],
+      "element_data.cyr: KM_ELEMENT_ATOMIC_MASS is not Rust's literals with ADR 0002 #41's two")
+def check41(where, outs, port):
+    """A row is noted #41 exactly where the port's tokens are not the oracle's, and the note's tokens are the port's."""
+    note = NOTES.get(where, "")
+    m = re.search(r"\[ADR 0002 #41: [^()]* \(([^()]*)\)\]$", note)
+    differs = not same_toks(outs, port)
+    check(("[ADR 0002 #41:" in note) == differs, f"{where}: the #41 note is {'missing' if differs else 'stray'}")
+    if differs: check(m is not None and same_toks([parse_tok(t, where) for t in m.group(1).split(" ")], port), f"{where}: the #41 note is not the port's result")
+    return differs
+n41 = [0, 0]
 cats = re.findall(r"^    ([A-Z]\w+),$", esrc[esrc.index("pub enum ElementCategory {"):esrc.index("pub struct Element {")], re.M)
 def element_out(e):
     if e is None: return [("n", "", None)]
@@ -501,10 +519,12 @@ for fn, cls, ins, outs, where in R.get("element", []):
     if fn == "element::lookup_by_number":
         z = ins[0][1]
         check(same_toks(outs, element_out(ELEMS.get(z))), f"{where}: lookup_by_number({z})")
+        n41[0] += check41(where, outs, element_out(ELEMS[z][:3] + (port_weight(z),) + ELEMS[z][4:] if z in ELEMS else None))
     elif fn == "element::lookup_by_symbol":
         sym = ins[0][1]
         hit = next((e for e in ELEMS.values() if e[1] == sym), None)  # exact, case-sensitive
         check(same_toks(outs, element_out(hit)), f"{where}: lookup_by_symbol({sym!r})")
+        n41[0] += check41(where, outs, element_out(hit[:3] + (port_weight(hit[0]),) + hit[4:] if hit else None))
     elif fn == "element::lookup_properties":
         z = ins[0][1]
         check(same_toks(outs, props_out(PROPS.get(z))), f"{where}: lookup_properties({z})")
@@ -555,6 +575,10 @@ for fn, cls, ins, outs, where in R.get("molecule", []):
             for z, c in pairs:
                 total += ELEMS[z][3] * float(c)   # Rust: total += mass * count as f64, in atom order
             check(outs[0][0] == "f" and outs[0][2] == f2b(total), f"{where}: molecular_weight = {outs[0][1]!r}, recomputed {total!r}")
+            total = 0.0
+            for z, c in pairs:
+                total += port_weight(z) * float(c)
+            n41[1] += check41(where, outs, [("f", total, f2b(total))])
     elif fn == "Molecule::formula":
         check(cls == "A", f"{where}: class {cls}")
         if bad:
@@ -567,6 +591,7 @@ for fn, cls, ins, outs, where in R.get("molecule", []):
     else:
         check(False, f"{where}: molecule.tsv function {fn} has no rule here")
 print(f"molecule rows checked: {sum(mcount.values())} ({len(presets)} presets parsed from molecule.rs)")
+print(f"ADR 0002 #41: {n41[0]} element lookups and {n41[1]} molecular weights noted with the port's result on the CIAAW's He and Be")
 
 # ── 8. M2a: reaction, thermo, phase, gas ────────────────────────────────────────────
 def recorded_platform(name):
@@ -1563,7 +1588,7 @@ def total_key(x):
     b = f2b(x)
     s = b - (1 << 64) if b >> 63 else b
     return s ^ 0x7FFFFFFFFFFFFFFF if s < 0 else s
-def r_pattern(atoms, prune=None, report=None, width=None, ties_reversed=False, table=None):
+def r_pattern(atoms, prune=None, report=None, width=None, ties_reversed=False, table=None, weigh=lambda z: ELEMS[z][3]):
     """Rust's isotope_pattern: the pruned convolution with a stable sort (Python's is stable) on total_cmp's key.
     ties_reversed puts equal masses in the reverse order (an unstable sort's possible result), for the check that the
     corpus pins the stable order. table is the isotope table, z → [(mass, abundance)]: Rust's literal by default,
@@ -1578,7 +1603,7 @@ def r_pattern(atoms, prune=None, report=None, width=None, ties_reversed=False, t
         ab = table.get(z, [])
         if not ab:
             if z not in ELEMS: return Err("InvalidElement")
-            shift = float(count) * ELEMS[z][3]
+            shift = float(count) * weigh(z)
             pattern = [(m_ + shift, i_) for m_, i_ in pattern]
             continue
         for _ in range(count):
@@ -3146,7 +3171,7 @@ P23_RE = re.compile(r"\[ADR 0002 #23: with the AME2020 masses and the TICE 2009 
                     r"(\[\d+\]|Err\(\w+\))(?:, [^()]*)? \(([^()]*)\)\]$")
 def port23(fn, ins):
     if fn == "spectroscopy::isotope_abundances": return Pairs(S_ISO_NEW.get(ins[0][1], []))
-    return r_pattern(pattern_atoms(ins), table=S_ISO_NEW)
+    return r_pattern(pattern_atoms(ins), table=S_ISO_NEW, weigh=port_weight)          # and ADR 0002 #41's weights
 def expect23(fn, ins, outs, where):
     """The port's expected tokens for an isotope row: the #23 note's where there is one, else the oracle's outputs."""
     m = P23_RE.search(NOTES.get(where, ""))
@@ -3755,11 +3780,11 @@ def st_port_percent_yield(a, t):
     if not is_positive(t) or not is_non_negative(a): return Err("InvalidInput")
     return dv(a, t) * 100.0 if a == 0 else rn_frac(Fraction(a) * 100 / Fraction(t))
 def st_port_composition(pairs):
-    r = st_composition(pairs)                   # Rust's checks and its mw
+    r = st_composition(pairs)                   # Rust's checks
     if isinstance(r, Err): return r
     mw = 0.0
-    for z, c in pairs: mw += ELEMS[z][3] * float(c)
-    return [(z, 0.0 if c == 0 else rn_frac(Fraction(ELEMS[z][3]) * c * 100 / Fraction(mw))) for z, c in pairs]
+    for z, c in pairs: mw += port_weight(z) * float(c)           # ADR 0002 #41's weights
+    return [(z, 0.0 if c == 0 else rn_frac(Fraction(port_weight(z)) * c * 100 / Fraction(mw))) for z, c in pairs]
 def st_rnd(q): return math.floor(q + Fraction(1, 2))       # Rust's round of a q ≥ 0: halves away from zero
 def st_port_ratios(els):
     """The exact ratios rᵢ = molesᵢ / min moles (or an Err of Rust's validation)."""
@@ -3768,7 +3793,7 @@ def st_port_ratios(els):
     for z, p in els:
         if z not in ELEMS: return Err("InvalidElement")
         if not is_positive(p): return Err("InvalidInput")
-        moles.append(Fraction(p) / Fraction(ELEMS[z][3]))
+        moles.append(Fraction(p) / Fraction(port_weight(z)))
     mn = min(moles)
     return [q / mn for q in moles]
 def st_port_empirical(els, tol=Fraction(1, 10)):

@@ -5,7 +5,8 @@
 
 ## Version
 
-**2.0.2** (`VERSION`, 2026-12-08) — a patch for the libraries that vendor the correctly rounded set (CHANGELOG
+**2.0.3** (`VERSION`, 2026-12-18) — helium's and beryllium's atomic weights are the CIAAW's 4.0026 and 9.0122, where Rust
+has 4.003 and 9.012 (ADR 0002 #41, CHANGELOG [2.0.3]; found by tara's bridge). 2.0.2 (2026-12-08) is a patch for the libraries that vendor the correctly rounded set (CHANGELOG
 [2.0.2]): `src/mathx_data.cyr`'s ten tables are `const` string literals (no static data, one stored copy for every
 vendor), a signaling NaN argument gives a quiet NaN, and the vendored surface is a documented contract
 ([`001-vendored-mathx.md`](../architecture/001-vendored-mathx.md)); no golden row changed. 2.0.1 (2026-11-13) holds the
@@ -116,16 +117,17 @@ Plan of record: [`kimiya-port-plan.md`](kimiya-port-plan.md).
   `tests/rd_rows.cyr`, the test systems and the trajectory rows; since M5b `tests/sens_functions.cyr`, compute_gradient's
   test functions): the golden-corpus harness — 22 modules (constants, electrochemistry, element, fitting, gas, inorganic,
   kinetics, math, molecule, network, nuclear, organic, phase, potential, reaction, reaction_dynamics, sensitivity,
-  solution, spectroscopy, stoichiometry, thermo, thermochem; `numerics` is `tests/numerics.tcyr`'s), 342,485 ok, 0
-  failed, 0 measured, 0 pending, 46,634 accepted (810
+  solution, spectroscopy, stoichiometry, thermo, thermochem; `numerics` is `tests/numerics.tcyr`'s), 342,418 ok, 0
+  failed, 0 measured, 0 pending, 46,701 accepted (810
   under ADR 6, against the corrected oracle, M5a's `simulate_adaptive` row among them; under ADR 2 the 440 ADR 0002 #4 mapped Antoine rows, the 13 #12 exact-CFSE and
   23 #3 SEMF rows printed by name, and, counted, the 1,810 #13, 208 #14, 59 #15, 1,041 #16, 1,654 #19,
   3,605 #20, 6,617 #21 (per function: 3,823 levels, 1,351 transition energies, 1,376 wavelengths, 67 series lines),
-  2,837 #22 rows whose note names the port's value, 354 #23 rows (7 `isotope_abundances`, 347 `isotope_pattern`) and 9,090
+  2,837 #22 rows whose note names the port's value, 356 #23 rows (7 `isotope_abundances`, 349 `isotope_pattern`) and 9,090
   #7 `assign_oxidation_states` rows whose note names its whole result, the 78 #7 `balance_equation` rows with no
-  integer-matrix counterpart, and the 3,154 stoichiometry rows of #24 (1,126 `percent_yield`, 240
-  `theoretical_yield_moles`, 598 `percent_composition`), #25 (920 `limiting_reagent`) and #26 (270 `empirical_formula`)
-  whose note names the port's value, index or whole result, and the overflow audit's B1: 682 #27 (151 `heat_transfer`,
+  integer-matrix counterpart, and the 3,175 stoichiometry rows of #24 (1,126 `percent_yield`, 240
+  `theoretical_yield_moles`, 611 `percent_composition`), #25 (920 `limiting_reagent`) and #26 (278 `empirical_formula`)
+  whose note names the port's value, index or whole result, the 44 #41 rows (4 element lookups, 40
+  `molecular_weight`), and the overflow audit's B1: 682 #27 (151 `heat_transfer`,
   171 `specific_heat_from_calorimetry`, 82 + 82 colligative, 196 `osmotic_pressure`) and 636 #28 rows (89
   `second_order_concentration`, 90 `zero_order_half_life`, 118 `steady_state_intermediate`, 179 `pre_equilibrium_rate`,
   160 `michaelis_menten`), and B2's 2,773 #29 (94 `dilution`, 148 `solution_conductivity`, 904 `faraday_mass_deposited`,
@@ -217,7 +219,7 @@ Plan of record: [`kimiya-port-plan.md`](kimiya-port-plan.md).
   168,035, `exp10_ux` 140,700 against MPFR at its widest exponent range (`mpfr_ref.UX.exp`, `.expm1`, `.exp10`), the
   accurate path forced, the binary64 function's pair checked wherever it is normal) on every target
 - Reference tests, the Rust tests ported one for one: `tests/error.tcyr` (2 Rust + 1 Cyrius-only group,
-  24 assertions), `tests/validate.tcyr` (3 + 2, 39; 2.0.1's work-table pool), `tests/element.tcyr` (22 + 1, 96), `tests/molecule.tcyr`
+  24 assertions), `tests/validate.tcyr` (3 + 2, 39; 2.0.1's work-table pool), `tests/element.tcyr` (22 + 2, 100), `tests/molecule.tcyr`
   (11 + 1, 39; `serde_roundtrip` doesn't port), `tests/reaction.tcyr` (10 + 3, 49; B4's #33, B5's #35), `tests/thermo.tcyr`
   (10 + 3, 44; B1's #27, B4's #33), `tests/thermochem.tcyr` (62 + 10, 427; 2.0.1's flame prefix table; 4 tests assert J/mol for ADR 0002 #1; B4's #33
   and #34, B6's #38), `tests/phase.tcyr`
@@ -349,7 +351,10 @@ Plan of record: [`kimiya-port-plan.md`](kimiya-port-plan.md).
 
 ## Next
 
-**2.0.2 is ready** (2026-12-08; the tag is the user's): the `const` tables, quiet NaNs and the vendored contract, for
+**2.0.3 is ready** (2026-12-18; the tag is the user's): two atomic weights, for tara's `nuclear` bridge. No vendor of the
+correctly rounded set needs it: `src/mathx.cyr` and `src/mathx_data.cyr` are 2.0.2's.
+
+**2.0.2** (2026-12-08): the `const` tables, quiet NaNs and the vendored contract, for
 bhava and the libraries that vendor the correctly rounded set. After the tag, the order is pramana 2.0.2 (sangha copies
 from it), then the jantu, bodh, sangha, sharira, jivanu and mastishk patch releases, then bhava re-pins; soorat and
 ganita's tier re-vendor on their own schedule. **2.0.1** (the repairs of the P(-1) review sweep, 2026-11-13) and

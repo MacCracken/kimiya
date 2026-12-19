@@ -2032,6 +2032,22 @@ ELF, x86_64 PE and aarch64.
   (Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize), soorat's 42 deferred. The in-scope modules' count
   stays 431/431.
 
+## 32. 2.0.3: two atomic weights, ADR 0002 #41 (2026-12-18)
+
+`element::ELEMENTS`' helium and beryllium are the CIAAW's abridged 4.0026 and 9.0122, where Rust has 4.003 and 9.012. The
+rows, their inputs and the oracle's outputs are unchanged; 105 notes are new or changed:
+
+| Function | Rows | Note | Before |
+|---|---|---|---|
+| `element::lookup_by_number`, `lookup_by_symbol` | 2, 2 | #41 | ok |
+| `Molecule::molecular_weight` | 40 | #41 | ok |
+| `stoichiometry::percent_composition` | 51 | #24 | 13 ok, 38 accepted with another value |
+| `stoichiometry::empirical_formula` | 8 | #26 | ok |
+| `spectroscopy::isotope_pattern` | 2 | #23 | ok |
+
+Summary (22 modules; numerics apart): **342,418 ok, 0 failed, 0 measured, 0 pending, 46,701 accepted (ADR 6: 810), 0
+glibc-matching**, identical on x86_64 ELF, x86_64 PE and aarch64: §31's, with 67 rows moved from ok to accepted.
+
 ## How to reproduce
 
 ```sh

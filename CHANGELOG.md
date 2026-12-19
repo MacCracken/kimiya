@@ -7,6 +7,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.0.3] - 2026-12-18
+
+Two atomic weights corrected, helium's and beryllium's. No function, name or signature changes.
+
+### Fixed
+- **The atomic weights of helium and beryllium** (element). `KM_ELEMENT_ATOMIC_MASS`, and so `element_atomic_mass`, held
+  Rust 1.2.0's 4.003 and 9.012. The [CIAAW's abridged values](https://www.ciaaw.org/abridged-atomic-weights.htm), which
+  the table states it holds, are 4.0026 ± 0.0001 and 9.0122 ± 0.0001, and Rust's lie outside both. They are now 4.0026
+  and 9.0122. The errors were 1 part in 10,000 and 1 in 50,000.
+  - Every result computed from those two weights moves with them: `KmMolecule_molecular_weight`, `percent_composition`,
+    `empirical_formula`, and `isotope_pattern` for beryllium or helium (elements without isotopes in its table).
+  - The rest of the table was checked against the same page: of the 84 elements for which the CIAAW gives an abridged
+    weight with its uncertainty, the other 82 lie within it.
+  - Found by tara, whose bridge to kimiya computes mean molecular weights of stellar gas.
+  - A documented difference from Rust: [ADR 0002 #41](docs/adr/0002-port-api-divergences.md). The generator writes the
+    two values, `scripts/oracle/validate.py` proves the table and every row they change, and `tests/element.tcyr` checks
+    them against AME2020's masses of ⁴He and ⁹Be.
+
+### Verification
+- The golden corpus keeps the oracle's values and names the port's where they differ: 342,418 rows ok, 0 failed and
+  46,701 accepted. 67 rows moved from ok to accepted (40 molecular weights, 4 element lookups, 13 percent compositions, 8
+  empirical formulas, 2 isotope patterns), and 38 percent-composition rows already accepted under ADR 0002 #24 have a new
+  port value.
+
 ## [2.0.2] - 2026-12-08
 
 A patch for the libraries that vendor kimiya's correctly rounded primitives (`src/mathx.cyr`, `src/mathx_data.cyr`) by

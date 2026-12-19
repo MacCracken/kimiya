@@ -1,8 +1,8 @@
 # element.tcyr — the tests of rust-old/src/element.rs, ported one for one (each test_group is the
-# Rust test's name), plus a Cyrius-only test of out-of-range handles. `ELEMENTS[i]` is row i of
-# the generated columns (src/element_data.cyr); Rust's `lookup_*(..).unwrap()` is a handle that
-# must be non-zero. The golden corpus separately checks every element and property row bit for
-# bit (tests/parity.tcyr).
+# Rust test's name), plus Cyrius-only tests: out-of-range handles, and ADR 0002 #41's two weights.
+# `ELEMENTS[i]` is row i of the generated columns (src/element_data.cyr); Rust's `lookup_*(..).unwrap()`
+# is a handle that must be non-zero. The golden corpus separately checks every element and property row
+# bit for bit (tests/parity.tcyr).
 
 include "tests/ulp.cyr"
 include "src/error.cyr"
@@ -329,6 +329,20 @@ fn _t_out_of_range_handles() {
 }
 
 # Runs every test group; returns the failure count from assert_summary().
+# Cyrius-only (ADR 0002 #41): He and Be, whose weights Rust rounds to three decimals, against the
+# CIAAW's abridged values (4.0026 ± 0.0001, 9.0122 ± 0.0001) and, independently, AME2020's masses:
+# natural beryllium is all ⁹Be and natural helium is ⁴He but for parts per million, so each weight must
+# be its isotope's mass to the four decimals given.
+fn _t_helium_and_beryllium_weights() {
+    test_group("helium_and_beryllium_weights");
+    var he: f64 = element_atomic_mass(element_lookup_by_number(2));
+    var be: f64 = element_atomic_mass(element_lookup_by_number(4));
+    assert_bits_eq(_km_bits(he), _km_bits(4.0026), "He is the CIAAW's 4.0026");
+    assert_bits_eq(_km_bits(be), _km_bits(9.0122), "Be is the CIAAW's 9.0122");
+    assert_eq(near(he, 4.00260325413, 0.00005), 1, "He rounds the mass of helium-4");
+    assert_eq(near(be, 9.012183062, 0.00005), 1, "Be rounds the mass of beryllium-9");
+}
+
 fn main() {
     _t_hydrogen_data();
     _t_iron_data();
@@ -353,6 +367,7 @@ fn main() {
     _t_properties_coverage_matches_doc();
     _t_properties_nonexistent();
     _t_out_of_range_handles();
+    _t_helium_and_beryllium_weights();
     return assert_summary();
 }
 

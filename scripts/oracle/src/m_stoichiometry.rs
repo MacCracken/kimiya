@@ -37,6 +37,8 @@ use std::hint::black_box as bb;
 
 use crate::audit;
 use crate::exact::{cr_mul_div, empirical_exact, ratio_lt};
+use crate::m_molecule::port_molecular_weight;
+use crate::t_element::port_weight;
 use crate::grids::{Rng, pow2, specials};
 use crate::m_reaction::{edges, res};
 use crate::tsv::{Class, Module, Tok, err, f, i, same_toks, tokens_note};
@@ -1122,14 +1124,14 @@ fn composition(m: &mut Module, pairs: &[(u8, u32)]) {
         Ok(v) => entries(v),
         Err(e_) => vec![err(e_)],
     };
-    // ADR 0002 #24: each entry RN(mass·(100·count)/mw) with mw the oracle's molecular_weight (a count of 0: +0, Rust's)
+    // ADR 0002 #24: each entry RN(mass·(100·count)/mw), mw Rust's sum (a count of 0: +0, Rust's), on #41's weights
     if oracle.is_ok() {
-        let mw = mol.molecular_weight().unwrap_or(f64::NAN);
+        let mw = port_molecular_weight(&mol);
         let port: Vec<(u8, f64)> = mol
             .atoms
             .iter()
             .map(|a| {
-                let mass = lookup_by_number(a.element_number).map_or(f64::NAN, |e| e.atomic_mass);
+                let mass = lookup_by_number(a.element_number).map_or(f64::NAN, |e| port_weight(e.atomic_number, e.atomic_mass));
                 (a.element_number, if a.count == 0 { 0.0 } else { cr_mul_div(mass, 100.0 * f64::from(a.count), mw) })
             })
             .collect();
@@ -1158,7 +1160,7 @@ fn port_empirical(elements: &[(u8, f64)]) -> Result<Vec<(u8, u32)>, &'static str
         if !(p.is_finite() && p > 0.0) {
             return Err("InvalidInput");
         }
-        mp.push((e.atomic_mass, p));
+        mp.push((port_weight(z, e.atomic_mass), p));
     }
     let counts = empirical_exact(&mp).ok_or("ComputationError")?;
     Ok(elements.iter().zip(counts).map(|(&(z, _), c)| (z, c)).collect())

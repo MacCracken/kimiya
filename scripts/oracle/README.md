@@ -586,6 +586,12 @@ Some golden rows carry a bracketed suffix in their note (`Module::row_noted`; th
   and counts them (`_par_map_toks`); `validate.py` §25 recomputes every row with the port's semantics on Python ints,
   checks it against the exact null space, proves each note with a strict tracer of Rust's first overflow site, and checks
   the ADR's size bound and x's gcd of 1 on every row.
+- `element::lookup_by_number`, `element::lookup_by_symbol` and `Molecule::molecular_weight` (2.0.3, ADR 0002 #41): `[ADR
+  0002 #41: with the CIAAW's abridged atomic weight the port returns … (<tokens>)]` (the port's whole result, as #23's) on
+  exactly the rows with helium or beryllium (4 and 40), whose weights the port corrects (`t_element::WEIGHTS_41`).
+  `percent_composition`'s, `empirical_formula`'s and `isotope_pattern`'s port results (#24, #26, #23) are computed on the
+  corrected weights too. The harness maps and counts them (`_par_map_41`); `validate.py` §6 and §7 recompute each, and
+  check `src/element_data.cyr`'s weights against the Rust literals with those two replaced.
 - `thermochem::adiabatic_flame_temperature`: the solver that produced an `Ok` value. `m_thermochem::flame_replica`
   rebuilds the solver from the public API (`SHOMATE_DATA`, `Shomate::cp`, `Shomate::enthalpy_antiderivative`, Rust's
   private `Segments` logic, hisab 1.4.0's `newton_raphson` and `bisection` loops), and generation fails unless it

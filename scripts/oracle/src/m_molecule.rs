@@ -16,7 +16,9 @@
 //! u32::MAX.
 
 use crate::grids::Rng;
-use crate::tsv::{Class, Module, Tok, err, f, i, s};
+use crate::t_element::port_weight;
+use crate::tsv::{Class, Module, Tok, err, f, i, s, tokens_note};
+use kimiya::element::lookup_by_number;
 use kimiya::molecule::Molecule;
 
 fn atoms(m: &Molecule) -> Vec<Tok> {
@@ -37,11 +39,29 @@ fn pairs_toks(pairs: &[(u8, u32)]) -> Vec<Tok> {
     v
 }
 
+/// The port's molecular weight of a molecule of known elements: Rust's sum, in atom order, of the weights ADR 0002 #41
+/// leaves or corrects.
+pub fn port_molecular_weight(mol: &Molecule) -> f64 {
+    let mut total = 0.0;
+    for a in &mol.atoms {
+        let rust = lookup_by_number(a.element_number).map_or(f64::NAN, |e| e.atomic_mass);
+        total += port_weight(a.element_number, rust) * f64::from(a.count);
+    }
+    total
+}
+
 /// The three methods on one receiver.
 fn methods(md: &mut Module, mol: &Molecule) {
     let recv = atoms(mol);
-    let mw = mol.molecular_weight().map_or_else(|x| err(&x), f);
-    md.row("Molecule::molecular_weight", Class::B, &recv, &[mw]);
+    let port = port_molecular_weight(mol);
+    match mol.molecular_weight() {
+        Ok(w) if w.to_bits() != port.to_bits() => {
+            let note = format!("ADR 0002 #41: with the CIAAW's abridged atomic weights the port returns {}", tokens_note(&[f(port)]));
+            md.row_noted("Molecule::molecular_weight", Class::B, &recv, &[f(w)], &note);
+        }
+        Ok(w) => md.row("Molecule::molecular_weight", Class::B, &recv, &[f(w)]),
+        Err(x) => md.row("Molecule::molecular_weight", Class::B, &recv, &[err(&x)]),
+    }
     let fo = mol.formula().map_or_else(|x| err(&x), s);
     md.row("Molecule::formula", Class::A, &recv, &[fo]);
     md.row(

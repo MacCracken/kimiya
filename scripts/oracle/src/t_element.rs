@@ -23,6 +23,15 @@ use kimiya::element::{ELEMENT_PROPERTIES, ELEMENTS, lookup_by_number};
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
+/// ADR 0002 #41: the atomic weights the port corrects, (Z, the CIAAW's abridged value). Rust 1.2.0 rounds helium's and
+/// beryllium's to three decimals, outside the uncertainty the CIAAW gives with them.
+pub const WEIGHTS_41: [(u8, f64); 2] = [(2, 4.0026), (4, 9.0122)];
+
+/// The port's atomic weight of element `z`, whose weight in the oracle is `rust` (ADR 0002 #41).
+pub fn port_weight(z: u8, rust: f64) -> f64 {
+    WEIGHTS_41.iter().find(|(n, _)| *n == z).map_or(rust, |(_, w)| *w)
+}
+
 fn member(variant: &str) -> String {
     format!("KM_ELEMENT_CATEGORY_{}", snake(variant))
 }
@@ -121,7 +130,8 @@ pub fn emit(src: &str, provenance: &str) -> Result<String, String> {
             "Element rows are indexed by Z − 1: a handle (src/element.cyr) is row + 1, which is Z.\n\
              Property rows are in Rust's order; a property handle is row + 1. KmElementCategory\n\
              follows the Rust declaration order and is append-only. f64 cells are the oracle's\n\
-             values as round-trip decimals; tests/golden/element.tsv pins every cell.",
+             values as round-trip decimals, but for the atomic weights of He and Be, which are the\n\
+             CIAAW's (ADR 0002 #41); tests/golden/element.tsv pins every cell.",
         ],
     );
 
@@ -171,12 +181,15 @@ pub fn emit(src: &str, provenance: &str) -> Result<String, String> {
         &names,
     )?);
 
-    let v = ELEMENTS.iter().map(|el| el.atomic_mass).collect();
+    let v = ELEMENTS.iter().map(|el| port_weight(el.atomic_number, el.atomic_mass)).collect();
     let mass_labels: Vec<String> = ELEMENTS
         .iter()
         .map(
             |el| match notes.get(&(el.atomic_number, "atomic_mass".to_string())) {
                 Some(n) => format!("{}: {n}", el.symbol),
+                None if WEIGHTS_41.iter().any(|(z, _)| *z == el.atomic_number) => {
+                    format!("{}: the CIAAW's abridged value, where Rust has {} (ADR 0002 #41).", el.symbol, el.atomic_mass)
+                }
                 None => el.symbol.to_string(),
             },
         )

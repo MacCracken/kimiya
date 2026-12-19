@@ -18,7 +18,7 @@ A port's `test_group` is the Rust test's name, and the script checks that the Cy
 |---|---|---:|---:|---:|---:|---:|---:|---:|
 | `src/error.rs` | `tests/error.tcyr` | 2 | 2 | 0 | 0 | 0 | 0 | 1 |
 | `src/validate.rs` | `tests/validate.tcyr` | 3 | 3 | 0 | 0 | 0 | 0 | 2 |
-| `src/element.rs` | `tests/element.tcyr` | 22 | 22 | 0 | 0 | 0 | 0 | 1 |
+| `src/element.rs` | `tests/element.tcyr` | 22 | 22 | 0 | 0 | 0 | 0 | 2 |
 | `src/molecule.rs` | `tests/molecule.tcyr` | 12 | 11 | 0 | 0 | 1 | 0 | 1 |
 | `src/reaction.rs` | `tests/reaction.tcyr` | 10 | 10 | 0 | 0 | 0 | 0 | 3 |
 | `src/thermo.rs` | `tests/thermo.tcyr` | 10 | 10 | 0 | 0 | 0 | 0 | 3 |
@@ -43,7 +43,7 @@ A port's `test_group` is the Rust test's name, and the script checks that the Cy
 | `src/logging.rs` | — | 1 | 0 | 0 | 0 | 0 | 1 | — |
 | `tests/integration.rs` | `tests/integration.tcyr`, `tests/organic.tcyr`, `tests/spectroscopy.tcyr`, `tests/reaction_dynamics.tcyr`, `tests/fitting.tcyr` | 24 | 24 | 2 | 0 | 0 | 0 | 0 |
 | doc tests (`src/lib.rs`, `src/thermochem.rs`) | `tests/integration.tcyr` | 2 | 2 | 1 | 0 | 0 | 0 | — |
-| **Total** | | **688** | **652** | **25** | **0** | **1** | **35** | **138** |
+| **Total** | | **688** | **652** | **25** | **0** | **1** | **35** | **139** |
 
 The Cyrius-only groups (`cyrius_*`, and element's `out_of_range_handles`, validate's `guard_edges`, error's `codes`) test what no Rust test reaches: the port's conventions (handles, caller buffers, words for Rust's integer types), the ADR 0002 changes and the correctly rounded primitives. `tests/mathx.tcyr` and `tests/numerics.tcyr` hold only such tests (the primitives, and hisab 1.4.0's transcribed routines against their golden rows); `tests/parity.tcyr` replays the corpus and `tests/kimiya.tcyr` smoke-tests the bundle.
 
