@@ -328,7 +328,6 @@ fn _t_out_of_range_handles() {
     assert_eq(KM_ELEMENT_CATEGORY_COUNT, 10, "10 categories");
 }
 
-# Runs every test group; returns the failure count from assert_summary().
 # Cyrius-only (ADR 0002 #41): He and Be, whose weights Rust rounds to three decimals, against the
 # CIAAW's abridged values (4.0026 ± 0.0001, 9.0122 ± 0.0001) and, independently, AME2020's masses:
 # natural beryllium is all ⁹Be and natural helium is ⁴He but for parts per million, so each weight must
@@ -343,6 +342,7 @@ fn _t_helium_and_beryllium_weights() {
     assert_eq(near(be, 9.012183062, 0.00005), 1, "Be rounds the mass of beryllium-9");
 }
 
+# Runs every test group; returns the failure count from assert_summary().
 fn main() {
     _t_hydrogen_data();
     _t_iron_data();
