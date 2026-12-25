@@ -161,6 +161,15 @@ fn _t_cyrius_inputs() {
     assert(formula_is(big, "H4294967295H4294967295O4294967295"), "repeats kept, big counts");
 }
 
+# Cyrius-only (ADR 0002 #41): cryolite, Na₃AlF₆, on the CIAAW's full weights: 3 · 22.98976928 + 26.9815384 +
+# 6 · 18.998403162 = 209.941265212 (209.94 on weights to three decimals).
+fn _t_cryolite_molecular_weight() {
+    test_group("cryolite_molecular_weight");
+    var t, v = mol3(3, 11, 3, 13, 1, 9, 6).molecular_weight();
+    var w: f64 = v;
+    assert(is_ok(t) == 1 && near(w, 209.941265212, 0.000000001) == 1, "Na3AlF6 = 209.941265212 g/mol");
+}
+
 # Runs every test group; returns the failure count from assert_summary().
 fn main() {
     _t_water_molecular_weight();
@@ -168,6 +177,7 @@ fn main() {
     _t_water_formula();
     _t_co2_formula();
     _t_glucose_molecular_weight();
+    _t_cryolite_molecular_weight();
     _t_methane_total_atoms();
     _t_formula_skips_zero_count_atoms();
     _t_formula_is_molecular_in_input_order();

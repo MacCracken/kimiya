@@ -2,13 +2,13 @@
 
 **Kimiya** (كيمياء — Arabic for "alchemy", the root of "chemistry") — chemistry engine for the [AGNOS](https://github.com/MacCracken/agnosticos) ecosystem.
 
-Kimiya **2.0.3** is a Cyrius library: a parity port of the Rust crate **1.2.0** (tag `1.2.0`, the crates.io release),
+Kimiya **2.1.0** is a Cyrius library: a parity port of the Rust crate **1.2.0** (tag `1.2.0`, the crates.io release),
 which stays frozen in [`rust-old/`](rust-old/) as the reference implementation. Every function is checked against it
 value by value:
 - **the golden corpus**: 389,119 rows over 22 modules, identical on x86_64 Linux, x86_64 Windows PE and aarch64.
-  342,418 match the oracle within their tolerance class (almost all bit for bit). The other 46,701 differ on purpose:
-  ADR 0002's documented changes, and ADR 0006's correctly rounded values where glibc's are not
-  ([port parity](docs/development/port-parity.md));
+  335,090 match the oracle within their tolerance class (almost all bit for bit). The other 54,029 differ on purpose:
+  ADR 0002's documented changes, newer source data among them, and ADR 0006's correctly rounded values where glibc's are
+  not ([port parity](docs/development/port-parity.md));
 - **the Rust tests**: all 688 are accounted for, 652 of them ported
   ([Rust-test ledger](docs/development/rust-parity.md));
 - **the public surface**: each of `rust-old/src`'s 519 public items is ported, renamed by ADR 0002, not applicable or
@@ -25,11 +25,11 @@ records the current state.
 
 | Area | Module (`src/`) | Highlights |
 |------|--------|------------|
-| Elements | `element` | Full periodic table (118 elements, H–Og): IUPAC/CIAAW atomic weights, Pauling electronegativity, categories, oxidation states; ionization energy, electron affinity and covalent radius for common elements |
+| Elements | `element` | Full periodic table (118 elements, H–Og): the CIAAW's atomic weights of 2024 with all their digits, Pauling electronegativity, categories, oxidation states; ionization energy, electron affinity and covalent radius for common elements |
 | Molecules | `molecule` | Composition, molecular weight, formula strings, presets (water, CO₂, methane, glucose) |
 | Stoichiometry | `stoichiometry` | Exact integer equation balancing (multi-word integers, no size limit), exact rational oxidation states, limiting reagent, theoretical/percent yield, percent composition, empirical formula |
 | Reactions | `reaction` | Gibbs free energy, equilibrium constant, spontaneity |
-| Thermochemistry | `thermo`, `thermochem` | q = mcΔT, Hess's law; ΔHf°/ΔGf°/S° table; multi-segment NIST Shomate Cp(T); van 't Hoff; adiabatic flame temperature |
+| Thermochemistry | `thermo`, `thermochem` | q = mcΔT, Hess's law; ΔHf°/ΔGf°/S° table of 76 substances (CODATA, NEA, ATcT, NIST-JANAF, USGS, NBS); multi-segment NIST Shomate Cp(T); van 't Hoff; adiabatic flame temperature |
 | Kinetics | `kinetics` | Arrhenius, zero/first/second/nth-order, Michaelis–Menten, Lineweaver–Burk, collision theory, Eyring |
 | Reaction dynamics | `reaction_dynamics`, `numerics` | ODE kinetics (RK4, adaptive Dormand–Prince, implicit stiff, Euler–Maruyama) |
 | Reaction networks | `network` | Stoichiometric matrices (dense and CSR), rank, conservation laws |
@@ -39,15 +39,16 @@ records the current state.
 | Electrochemistry | `electrochemistry` | 49 standard reduction potentials, Nernst, cell potential, Faraday's laws |
 | Spectroscopy | `spectroscopy` | Beer–Lambert, photon energy, Bohr/Rydberg, harmonic oscillator, rigid rotor, isotope patterns (AME2020 masses, TICE 2009 abundances), FFT, peak finding |
 | Organic | `organic` | Average bond energies, bond-enthalpy ΔH, VSEPR geometry, functional groups (hydrogen-bond donors and acceptors) |
-| Inorganic | `inorganic` | Crystal field theory (exact CFSE, spin states), spin-only moment, Born–Landé and Born–Haber lattice energy, Shannon (1976) ionic radii |
+| Inorganic | `inorganic` | Crystal field theory (exact CFSE, spin states), spin-only moment, Born–Landé and Born–Haber lattice energy, Shannon (1976) ionic radii (and one of Sn²⁺ that is not his) |
 | Nuclear | `nuclear` | Decay law, activity, mass defect, binding energy, semi-empirical mass formula, Q-value, decay chains, isotope table |
 | Potentials | `potential` | Lennard-Jones, Morse, Coulomb; distance, bond angle, dihedral |
 | Data fitting | `fitting` | Arrhenius parameters, polynomial calibration, Beer–Lambert ε |
 | Sensitivity | `sensitivity` | Closed-form gradients of chemical quantities; reverse-mode autodiff of your own function on hisab's tape |
 | Errors and helpers | `error`, `constants`, `mathx`, `validate` | `KM_ERR_*` codes; the physical constants; the correctly rounded primitives; the NaN/±∞-rejecting guards |
 
-The tables (`*_data.cyr`, `constants.cyr`, `mathx_data.cyr`) are generated from the oracle (and MPFR) by
-[`scripts/oracle/`](scripts/oracle/), never typed by hand. The Rust crate's bridges (`bridge.rs`), its soorat
+The tables (`*_data.cyr`, `constants.cyr`, `mathx_data.cyr`) are generated by [`scripts/oracle/`](scripts/oracle/), never
+typed by hand: from the oracle, from MPFR, and from cited source records where the data is newer than Rust's (atomic
+weights, isotopes, 35 formation rows, the Coulomb constant). The Rust crate's bridges (`bridge.rs`), its soorat
 integration (feature `soorat-compat`) and its `logging` feature wait on a Cyrius consumer (port plan §2.2).
 
 ## Using it
@@ -61,12 +62,12 @@ stdlib = ["syscalls", "string", "alloc", "str", "fmt", "io", "vec", "args", "mat
 
 [deps.hisab]
 git = "https://github.com/MacCracken/hisab.git"
-tag = "3.4.1"
+tag = "3.6.0"
 modules = ["dist/hisab.cyr"]
 
 [deps.kimiya]
 git = "https://github.com/MacCracken/kimiya.git"
-tag = "2.0.3"
+tag = "2.1.0"
 modules = ["dist/kimiya.cyr"]
 ```
 
@@ -124,7 +125,9 @@ the parity harness still compares it; the [CHANGELOG](CHANGELOG.md)'s 2.0.0 entr
 The ones a Rust caller notices first: `reaction_enthalpy` and `reaction_gibbs_energy` return **J/mol**; the Antoine
 pressures, `semi_empirical_binding_energy` and the sensitivity gradients return a `Result`; oxidation states are exact
 rationals and `balance_equation` takes an integer matrix; `FunctionalGroup::hydrogen_bonding` is
-`functional_group_is_hydrogen_bond_donor` and `Geometry::TShapedThreeLonePairs` is `KM_GEOMETRY_T_SHAPED`.
+`functional_group_is_hydrogen_bond_donor` and `Geometry::TShapedThreeLonePairs` is `KM_GEOMETRY_T_SHAPED`. Some data is
+newer than Rust's, so results on it differ: the atomic weights, the isotope table, 35 of the 76 formation rows and the
+Coulomb constant.
 
 ## Building
 
@@ -155,10 +158,11 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) and [CLAUDE.md](CLAUDE.md) for the work l
 
 ## Consumers
 
-The published Rust dependents (jivanu, khanij, kiran, jnana, tara) use the Rust crate 1.x.
+jivanu, khanij and tara, Cyrius libraries, link the bundle. The published Rust dependents (those three's Rust crates,
+kiran and jnana) use the Rust crate 1.x.
 
-No Cyrius library links the bundle yet. Several vendor its correctly rounded primitives (`src/mathx.cyr`,
-`src/mathx_data.cyr`) by name from a kimiya tag: bhava, jantu, bodh, sharira, jivanu, mastishk, pramana (and sangha
+Several libraries vendor the correctly rounded primitives (`src/mathx.cyr`, `src/mathx_data.cyr`) by name from a kimiya
+tag: bhava, jantu, bodh, sharira, jivanu, mastishk, pramana (and sangha
 through it), soorat, and ganita's correctly rounded tier. What they copy, and the rule for changing it, is
 [`docs/architecture/001-vendored-mathx.md`](docs/architecture/001-vendored-mathx.md).
 

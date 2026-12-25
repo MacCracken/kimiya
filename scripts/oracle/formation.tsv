@@ -1,0 +1,72 @@
+# kimiya — the 35 formation rows of thermochem::THERMOCHEM_DATA that later evaluations replace (ADR 0002 #43, 2.1.0):
+# source data. scripts/oracle/src/t_thermochem.rs writes them into src/thermochem_data.cyr in place of kimiya 1.2.0's,
+# with their sources as notes, and scripts/oracle/validate.py re-checks them independently (scripts/oracle/README.md).
+# Edit only to follow a source; then regenerate.
+#
+# The rows were chosen and collected in khanij's audit of all 76, which gives the reasons and what speaks against each
+# (docs/development/issues/archived/2026-12-23-formation-rows-from-later-evaluations.md). The sources marked * were read
+# again for kimiya on 2026-12-24, and every value taken from them is as printed there.
+#
+# Records, tab-separated, in THERMOCHEM_DATA's order; a `#` line is a comment.
+# - formation: the formula, ΔH_f° and ΔG_f° in kJ/mol and S° in J/(mol·K) at 298.15 K and 1 bar, `printed` or `worked`,
+#   and the source. `printed`: one source gives all three numbers. `worked`: none does, and ΔG_f° follows from the other
+#   two by ΔG_f° = ΔH_f° - 298.15 K · ΔS_f° with the elements' entropies of this table (for BaSO4(s) ΔH_f° follows).
+#   Either way ΔG_f° meets that sum within 0.01 kJ/mol (`worked`) or 0.1 (`printed`).
+#
+# Sources.
+# * NEA 15: Rand, Palmer, Fuger and Gajda, Chemical Thermodynamics 15, OECD Nuclear Energy Agency No. 7626 (2024).
+#   https://www.oecd-nea.org/upload/docs/application/pdf/2024-06/cts15-selected_ancillary_compounds-r-final-rev.pdf
+#   sha256 a692194c759255a4d534b30be98080139b0de49c26d35e649313fbb8878b3d99
+#   CODATA is the key values of 1989 (Cox, Wagman and Medvedev), as NEA's volumes print them.
+#   NEA 14: Grenthe et al., Chemical Thermodynamics 14, No. 7500 (2020).
+# * USGS 2131: Robie and Hemingway, U.S. Geological Survey Bulletin 2131 (1995).
+#   https://pubs.usgs.gov/bul/2131/report.pdf
+#   sha256 ca89fc07fd110a0441f3bc01d5fe67d749a944da2e7f2537520dbaf367f49dd8
+# * ATcT: Ruscic and Bross, Active Thermochemical Tables, version 1.228 of the network (2026; its page says "draft"),
+#   doi:10.17038/CSE/3703591. https://atct.anl.gov/Thermochemical%20Data/version%201.228/
+# * NIST-JANAF: Chase, NIST-JANAF Thermochemical Tables, 4th edition (1998). https://janaf.nist.gov/tables/Cu-015.html
+#   and https://janaf.nist.gov/tables/N-005.html
+#   NBS: Wagman et al., J. Phys. Chem. Ref. Data 11, Suppl. 2 (1982).
+#   Blount 1977, Am. Mineral. 62, 942. Chao, Wilhoit and Zwolinski 1973, J. Phys. Chem. Ref. Data 2, 427. Chao, Hall,
+#   Marsh and Wilhoit 1986, ibid. 15, 1369. Chen, Wilhoit and Zwolinski 1975, ibid. 4, 859. Goldberg et al. 2015,
+#   J. Chem. Thermodyn. 81, 184. Gurvich et al. 1996, J. Phys. Chem. Ref. Data 25, 1211. Hemingway 1990, Am. Mineral. 75,
+#   781. Parker 1965, NSRDS-NBS 2. Parker 1995, J. Phys. Chem. Ref. Data 24, 1023. Paulechka and Kazakov 2024, J. Phys.
+#   Chem. A 128, 1339. Robie, Haselton and Hemingway 1989, J. Chem. Thermodyn. 21, 743.
+#   Taken through a review: Carlson and Westrum 1971, Haida, Suga and Seki 1977 and Martin and Andon 1982 (Domalski and
+#   Hearing 1996, J. Phys. Chem. Ref. Data 25, 1, pp. 24, 45 and 52); Gurvich et al. 1989 (JPL Publication 25-1,
+#   p. 7-3) and 1991 (NASA/TP-2002-211556, p. 14).
+formation	CH4(g)	-74.500	-50.431	186.371	worked	ΔH_f° of ATcT; S° of Gurvich et al. 1991
+formation	C2H6(g)	-84.02	-32.06	229.23	worked	ΔH_f° of ATcT; S° of Chao et al. 1973, at 1 bar
+formation	C2H2(g)	228.23	210.70	200.94	worked	ΔH_f° of ATcT; S° of NBS
+formation	C6H12O6(s)	-1273.04	-907.87	209.2	printed	Goldberg et al. 2015, p. 221 (α-D-glucose)
+formation	C2H5OH(l)	-277.35	-174.12	159.86	worked	ΔH_f° of ATcT; S° of Haida et al. 1977
+formation	NH3(g)	-45.537	-16.004	192.77	worked	ΔH_f° of ATcT; S° of CODATA (NEA 15, p. 59)
+formation	NO(g)	91.191	87.501	210.758	worked	ΔH_f° of ATcT; S° of NIST-JANAF, table N-005
+formation	NO2(g)	34.119	52.242	240.17	worked	ΔH_f° of ATcT; S° of Gurvich et al. 1989
+formation	CaCO3(s)	-1207.4	-1128.5	91.7	printed	USGS 2131, p. 25 (calcite)
+formation	Fe2O3(s)	-826.230	-744.273	87.40	printed	Hemingway 1990, p. 788 (hematite)
+formation	CaO(s)	-635.1	-603.1	38.1	printed	USGS 2131, p. 15 (lime)
+formation	HNO3(l)	-173.57	-80.17	155.60	worked	ΔH_f° = -206.850 (NO3⁻, CODATA) less the heat of solution (Parker 1965, p. 66); S° of NBS
+formation	NaOH(s)	-425.800	-379.651	64.430	printed	Gurvich et al. 1996, p. 1260
+formation	S(rhombic)	0	0	32.054	printed	CODATA (NEA 15, p. 56)
+formation	K(s)	0	0	64.68	printed	CODATA (NEA 15, p. 70)
+formation	Ca(s)	0	0	42.90	printed	USGS 2131, p. 6; CaO(s) and CaCO3(s) are printed for this entropy of the metal
+formation	Na2O(s)	-414.570	-375.770	75.040	printed	NEA 14, p. 611
+formation	K2O(s)	-361.700	-321.171	96.000	printed	NEA 14, p. 612; its S° is an estimate
+formation	ZnO(s)	-350.46	-320.33	43.16	worked	ΔH_f° of CODATA; S° of Robie, Haselton & Hemingway 1989 (zincite)
+formation	CuO(s)	-156.063	-128.292	42.594	printed	NIST-JANAF, table Cu-015 (tenorite)
+formation	MgCO3(s)	-1112.200	-1028.409	65.100	printed	NEA 15, p. 46 (magnesite)
+formation	BaCO3(s)	-1213.03	-1134.37	112.10	printed	Parker 1995, p. 1033 (witherite)
+formation	BaSO4(s)	-1469.67	-1358.57	132.2	worked	ΔG_f° = -557.60 (Ba²⁺, Parker 1995) - 744.00 (SO4²⁻, CODATA) - 56.97 (log K = -9.98, Blount 1977); S° of USGS 2131, p. 28 (barite); ΔH_f° follows
+formation	KCl(s)	-436.461	-408.539	82.570	printed	NEA 14, p. 610 (sylvite)
+formation	NaHCO3(s)	-949.000	-851.175	102.000	printed	NEA 15, pp. 47 and 70 (nahcolite)
+formation	Na2CO3(s)	-1129.250	-1045.450	135.000	printed	NEA 15, pp. 47 and 70
+formation	KNO3(s)	-494.000	-394.027	132.900	printed	NEA 14, p. 610 (niter)
+formation	NH4Cl(s)	-314.87	-203.33	94.6	worked	ΔH_f° of the ions of ATcT less the heat of solution (Vanderzee 1972); S° of NBS
+formation	HF(g)	-272.695	-274.795	173.779	worked	ΔH_f° of ATcT; S° of CODATA (NEA 15, p. 54)
+formation	HBr(g)	-35.69	-52.76	198.70	worked	ΔH_f° of Paulechka & Kazakov 2024, table 4; S° of CODATA (NEA 15, p. 55)
+formation	CH3OH(l)	-238.55	-166.25	127.19	worked	ΔH_f° of ATcT; S° of Carlson & Westrum 1971
+formation	CH3COOH(l)	-483.58	-388.17	158.0	worked	ΔH_f° of ATcT; S° of Martin & Andon 1982
+formation	C3H8(g)	-104.98	-24.59	270.31	worked	ΔH_f° of ATcT; S° of Chao et al. 1973, at 1 bar
+formation	C4H10(g)	-125.50	-16.28	310.02	worked	n-butane: ΔH_f° of ATcT; S° of Chen et al. 1975, at 1 bar
+formation	HCHO(g)	-109.226	-103.193	218.76	worked	ΔH_f° of ATcT; S° of Chao et al. 1986

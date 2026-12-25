@@ -3,6 +3,19 @@
 **Status**: Accepted
 **Date**: 2026-11-08
 
+> **Note (2026-12-24, 2.1.0): hisab 3.6.0.** The dependency is hisab 3.6.0; what this ADR says of 3.4.1 was measured on
+> 3.4.1. The transcriptions stay, since each reproduces 1.4.0. What changed in hisab:
+> - **`least_squares_poly` exists** (polynomial least squares in double-double, scaled, each coefficient the nearest double
+>   or its neighbour). It answers that part of the feature request and the overflow spots of `_km_least_squares_poly` in
+>   the roadmap. Taking it changes the last bits of the fits, so it is an ADR 0002 decision of its own.
+> - **`num_fft`'s twiddles are correctly rounded** (ganita's `ganita_f64_sincos_cr`). It still reseeds them every 64 steps
+>   and has no unbounded exponent (ADR 0002 #36).
+> - **The tape's exp, ln, sin, cos and pow are ganita's correctly rounded ones**: 275 of `compute_gradient`'s 324 golden
+>   floats equal 1.4.0's (273 before), 44 are one ulp off (46), the other five as before.
+> - `svd_compute_checked` answers Chapman's ozone cycle with rank 2, as 3.4.1 does. System ODE integrators, a dense direct
+>   solver, `matrix_rank`, a `from_dense` with a threshold and a callback context for `num_newton` / `num_bisection` are
+>   still missing.
+
 ## Context
 
 The oracle (kimiya 1.2.0) calls Rust hisab **1.4.0**. The port depends on Cyrius hisab

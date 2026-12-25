@@ -9,7 +9,7 @@
 
 ## Summary
 
-**688 Rust tests** (662 unit, 24 integration, 2 doc): **652 ported** (25 of them adapted to an ADR 0002 change or the flat API), 0 folded into golden rows, 1 not applicable, 35 deferred with their modules (port plan §2.2).
+**688 Rust tests** (662 unit, 24 integration, 2 doc): **652 ported** (28 of them adapted to an ADR 0002 change or the flat API), 0 folded into golden rows, 1 not applicable, 35 deferred with their modules (port plan §2.2).
 Of the unit tests, the 627 in scope (port plan §2.1) are 626 ported and 1 n/a. M7 ported the last 18: 16 integration tests and the 2 doc tests, in `tests/integration.tcyr`.
 
 A port's `test_group` is the Rust test's name, and the script checks that the Cyrius file's `main` calls it. A port asserts what Rust asserts, in the port's form (port plan §6.4: `Result::unwrap` is `is_ok` + the payload, a lookup's `Option<&T>` a handle, a Vec the caller's buffer, a slice a pointer and a count, a value Rust writes with an exponent written positionally); the adapted ones are listed below.
@@ -17,12 +17,12 @@ A port's `test_group` is the Rust test's name, and the script checks that the Cy
 | Rust file | Cyrius tests | Rust tests | Ported | Adapted | Folded | N/A | Deferred | Cyrius-only groups |
 |---|---|---:|---:|---:|---:|---:|---:|---:|
 | `src/error.rs` | `tests/error.tcyr` | 2 | 2 | 0 | 0 | 0 | 0 | 1 |
-| `src/validate.rs` | `tests/validate.tcyr` | 3 | 3 | 0 | 0 | 0 | 0 | 2 |
-| `src/element.rs` | `tests/element.tcyr` | 22 | 22 | 0 | 0 | 0 | 0 | 2 |
-| `src/molecule.rs` | `tests/molecule.tcyr` | 12 | 11 | 0 | 0 | 1 | 0 | 1 |
+| `src/validate.rs` | `tests/validate.tcyr` | 3 | 3 | 0 | 0 | 0 | 0 | 3 |
+| `src/element.rs` | `tests/element.tcyr` | 22 | 22 | 0 | 0 | 0 | 0 | 3 |
+| `src/molecule.rs` | `tests/molecule.tcyr` | 12 | 11 | 0 | 0 | 1 | 0 | 2 |
 | `src/reaction.rs` | `tests/reaction.tcyr` | 10 | 10 | 0 | 0 | 0 | 0 | 3 |
 | `src/thermo.rs` | `tests/thermo.tcyr` | 10 | 10 | 0 | 0 | 0 | 0 | 3 |
-| `src/thermochem.rs` | `tests/thermochem.tcyr` | 62 | 62 | 4 | 0 | 0 | 0 | 10 |
+| `src/thermochem.rs` | `tests/thermochem.tcyr` | 62 | 62 | 7 | 0 | 0 | 0 | 11 |
 | `src/phase.rs` | `tests/phase.tcyr` | 31 | 31 | 1 | 0 | 0 | 0 | 3 |
 | `src/gas.rs` | `tests/gas.tcyr` | 39 | 39 | 0 | 0 | 0 | 0 | 4 |
 | `src/solution.rs` | `tests/solution.tcyr` | 49 | 49 | 0 | 0 | 0 | 0 | 8 |
@@ -31,9 +31,9 @@ A port's `test_group` is the Rust test's name, and the script checks that the Cy
 | `src/stoichiometry.rs` | `tests/stoichiometry.tcyr` | 63 | 63 | 7 | 0 | 0 | 0 | 15 |
 | `src/organic.rs` | `tests/organic.tcyr` | 21 | 21 | 5 | 0 | 0 | 0 | 4 |
 | `src/inorganic.rs` | `tests/inorganic.tcyr` | 30 | 30 | 0 | 0 | 0 | 0 | 9 |
-| `src/potential.rs` | `tests/potential.tcyr` | 33 | 33 | 0 | 0 | 0 | 0 | 10 |
+| `src/potential.rs` | `tests/potential.tcyr` | 33 | 33 | 0 | 0 | 0 | 0 | 11 |
 | `src/nuclear.rs` | `tests/nuclear.tcyr` | 36 | 36 | 1 | 0 | 0 | 0 | 11 |
-| `src/spectroscopy.rs` | `tests/spectroscopy.tcyr` | 62 | 62 | 1 | 0 | 0 | 0 | 15 |
+| `src/spectroscopy.rs` | `tests/spectroscopy.tcyr` | 62 | 62 | 1 | 0 | 0 | 0 | 17 |
 | `src/reaction_dynamics.rs` | `tests/reaction_dynamics.tcyr` | 26 | 26 | 1 | 0 | 0 | 0 | 7 |
 | `src/network.rs` | `tests/network.tcyr` | 10 | 10 | 1 | 0 | 0 | 0 | 7 |
 | `src/fitting.rs` | `tests/fitting.tcyr` | 16 | 16 | 0 | 0 | 0 | 0 | 6 |
@@ -43,7 +43,7 @@ A port's `test_group` is the Rust test's name, and the script checks that the Cy
 | `src/logging.rs` | — | 1 | 0 | 0 | 0 | 0 | 1 | — |
 | `tests/integration.rs` | `tests/integration.tcyr`, `tests/organic.tcyr`, `tests/spectroscopy.tcyr`, `tests/reaction_dynamics.tcyr`, `tests/fitting.tcyr` | 24 | 24 | 2 | 0 | 0 | 0 | 0 |
 | doc tests (`src/lib.rs`, `src/thermochem.rs`) | `tests/integration.tcyr` | 2 | 2 | 1 | 0 | 0 | 0 | — |
-| **Total** | | **688** | **652** | **25** | **0** | **1** | **35** | **139** |
+| **Total** | | **688** | **652** | **28** | **0** | **1** | **35** | **146** |
 
 The Cyrius-only groups (`cyrius_*`, and element's `out_of_range_handles`, validate's `guard_edges`, error's `codes`) test what no Rust test reaches: the port's conventions (handles, caller buffers, words for Rust's integer types), the ADR 0002 changes and the correctly rounded primitives. `tests/mathx.tcyr` and `tests/numerics.tcyr` hold only such tests (the primitives, and hisab 1.4.0's transcribed routines against their golden rows); `tests/parity.tcyr` replays the corpus and `tests/kimiya.tcyr` smoke-tests the bundle.
 
@@ -69,10 +69,13 @@ The doc tests:
 
 | Rust file | Test | Cyrius file | Adaptation |
 |---|---|---|---|
-| `src/thermochem.rs` | `combustion_of_methane_enthalpy` | `tests/thermochem.tcyr` | ADR 0002 #1: `reaction_enthalpy` / `reaction_gibbs_energy` return J/mol, so Rust's kJ/mol values and tolerances are asserted × 1000 |
-| `src/thermochem.rs` | `combustion_of_methane_gibbs` | `tests/thermochem.tcyr` | ADR 0002 #1: `reaction_enthalpy` / `reaction_gibbs_energy` return J/mol, so Rust's kJ/mol values and tolerances are asserted × 1000 |
-| `src/thermochem.rs` | `haber_process_enthalpy` | `tests/thermochem.tcyr` | ADR 0002 #1: `reaction_enthalpy` / `reaction_gibbs_energy` return J/mol, so Rust's kJ/mol values and tolerances are asserted × 1000 |
-| `src/thermochem.rs` | `added_standard_state_elements` | `tests/thermochem.tcyr` | ADR 0002 #1: `reaction_enthalpy` / `reaction_gibbs_energy` return J/mol, so Rust's kJ/mol values and tolerances are asserted × 1000 |
+| `src/thermochem.rs` | `combustion_of_methane_enthalpy` | `tests/thermochem.tcyr` | ADR 0002 #1: `reaction_enthalpy` / `reaction_gibbs_energy` return J/mol, so Rust's kJ/mol values and tolerances are asserted × 1000; ADR 0002 #43: −890.67 kJ/mol on methane's new row, Rust −890.36 |
+| `src/thermochem.rs` | `combustion_of_methane_gibbs` | `tests/thermochem.tcyr` | ADR 0002 #1: `reaction_enthalpy` / `reaction_gibbs_energy` return J/mol, so Rust's kJ/mol values and tolerances are asserted × 1000; ADR 0002 #43: −818.189 kJ/mol on methane's new row, Rust −817.90 |
+| `src/thermochem.rs` | `combustion_of_methane_entropy` | `tests/thermochem.tcyr` | ADR 0002 #43: −243.061 J/(mol·K) on methane's new row, Rust −242.95 |
+| `src/thermochem.rs` | `haber_process_enthalpy` | `tests/thermochem.tcyr` | ADR 0002 #1: `reaction_enthalpy` / `reaction_gibbs_energy` return J/mol, so Rust's kJ/mol values and tolerances are asserted × 1000; ADR 0002 #43: −91.074 kJ/mol on ammonia's new row, Rust −92.22 |
+| `src/thermochem.rs` | `k2o_entropy_matches_crc` | `tests/thermochem.tcyr` | ADR 0002 #43: NEA 14's 96.0 J/(mol·K), Rust the CRC's 94.1 |
+| `src/thermochem.rs` | `added_standard_state_elements` | `tests/thermochem.tcyr` | ADR 0002 #1: `reaction_enthalpy` / `reaction_gibbs_energy` return J/mol, so Rust's kJ/mol values and tolerances are asserted × 1000; ADR 0002 #43: −320.33 kJ/mol on zinc oxide's new row, Rust −320.48 |
+| `src/thermochem.rs` | `table_gibbs_enthalpy_entropy_consistency` | `tests/thermochem.tcyr` | ADR 0002 #43: every row within 0.2 kJ/mol, Rust 2.0 with Na₂CO₃'s −2.55 as an exception |
 | `src/phase.rs` | `antoine_pole_and_non_finite_give_nan` | `tests/phase.tcyr` | ADR 0002 #4: each case is Err where Rust asserts NaN ("just above the pole" lies outside water's fitted range) |
 | `src/stoichiometry.rs` | `balance_non_integer_entry_is_error` | `tests/stoichiometry.tcyr` | ADR 0002 #7: the integer matrix: 1.5, NaN and ∞ have no counterpart (the corpus counts those rows); Err(InvalidInput) for the integers Rust's 2⁵³ bound refuses, i64::MAX and i64::MIN standing in for 1e300 |
 | `src/stoichiometry.rs` | `balance_near_integer_entry_accepted` | `tests/stoichiometry.tcyr` | ADR 0002 #7: the integer matrix: 2 + 10⁻¹² and −1 − 10⁻¹² are the integers 2 and −1 Rust rounds them to |

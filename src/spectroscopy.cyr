@@ -51,9 +51,9 @@
 # - fft_spectrum is hisab 1.4.0's `num::fft` transcribed (ADR 0003, M4e amendment): its bit-reversal loop, its
 #   butterflies, Complex's mul / add / sub and the `w *= wn` recurrence in their operation order, no FMA, and the
 #   magnitude sqrt(re·re + im·im) (Complex::abs). The twiddle wn = (cos(−2π/len), sin(−2π/len)) is _km_cr_sincos's,
-#   correctly rounded; hisab 3.4.1's num_fft is not used (its twiddles are the stdlib's f64_cos / f64_sin, not
-#   correctly rounded, reseeded every 64 steps: other bits from n = 256 on). The n complex values live in `out` when
-#   cap ≥ 2n and `signal` lies outside it (no allocation), else in 16·n heap bytes.
+#   correctly rounded; hisab 3.6.0's num_fft is not used (it takes every 64th twiddle from sin and cos instead of
+#   the recurrence: other bits from n = 256 on; and it has no unbounded exponent, #36 below). The n complex values live
+#   in `out` when cap ≥ 2n and `signal` lies outside it (no allocation), else in 16·n heap bytes.
 # - ADR 0002 #36 and #37 (the overflow audit's B6; the user's decision "FFT: both" — the magnitudes and the
 #   butterflies, without the range limit — and find_peaks' exact threshold, settled under the policy): fft_spectrum is
 #   #20's semantics over the whole transform — every butterfly and twiddle operation with an unbounded exponent

@@ -13,9 +13,9 @@
 #   word (a negative word is past every n_species) and the coefficient's f64 bits — Rust's tuple order. `reactions`
 #   points to n_reactions such records. A negative count, or a null pointer with entries, is Err(KM_ERR_INVALID_INPUT)
 #   (Rust's own errors here are InvalidInput too, so where it is checked is not observable).
-# - **The CSR form** is a hisab 3.4.1 CSR handle (`csr_nrows`, `csr_ncols`, `csr_nnz`, `csr_row_ptr`, `csr_col_idx`,
+# - **The CSR form** is a hisab 3.6.0 CSR handle (`csr_nrows`, `csr_ncols`, `csr_nnz`, `csr_row_ptr`, `csr_col_idx`,
 #   `csr_values`), built by src/numerics.cyr's transcription of hisab 1.4.0's `CsrMatrix::from_dense`: entries with
-#   |v| ≤ 10⁻¹² (and NaN) dropped, as Rust; hisab 3.4.1's own csr_from_dense keeps every nonzero entry.
+#   |v| ≤ 10⁻¹² (and NaN) dropped, as Rust; hisab 3.6.0's own csr_from_dense keeps every nonzero entry.
 # - **The rank** is hisab 1.4.0's `matrix_rank` with its one-sided Jacobi SVD, transcribed (src/numerics.cyr, ADR 0003's
 #   M5b amendment): its convergence test (EPSILON_F64² = 10⁻²⁴, below the rounding of a rotated pair's dot product)
 #   is rarely met by a dense matrix, which is then Rust's Err(KM_ERR_COMPUTATION_ERROR), "SVD rank computation
@@ -145,7 +145,7 @@ fn stoichiometric_matrix(n_species, reactions, n_reactions, out, cap): Result {
     return Ok(n_species * n_reactions);
 }
 
-# The stoichiometric matrix of stoichiometric_matrix in CSR (compressed sparse row) form, as a hisab 3.4.1 CSR handle
+# The stoichiometric matrix of stoichiometric_matrix in CSR (compressed sparse row) form, as a hisab 3.6.0 CSR handle
 # (`csr_nrows` … `csr_values`): the dense matrix is built first (on the stack up to 256 entries, else in a buffer of
 # src/validate.cyr's pool of reusable work tables) and compressed as hisab 1.4.0's CsrMatrix::from_dense does, entries
 # with |v| ≤ 10⁻¹² (and NaN) dropped; the handle and its arrays are the caller's, from the bump allocator. Ok(handle);

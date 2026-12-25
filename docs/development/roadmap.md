@@ -53,7 +53,8 @@ row. The done batches, B1–B7 and B10a, are ADR 0002 #27–#39 and #40's primit
 - [ ] M5b's spots, ported the same way:
   - The least squares' Vandermonde powers x^j, and the QR's unscaled dot products and norms Σ q², over- or underflow.
     The result is NaN coefficients, or a failed 10⁻¹² test, where the fit of a rescaled x is representable.
-    `fit_arrhenius`' 1/T of a subnormal T is ∞.
+    `fit_arrhenius`' 1/T of a subnormal T is ∞. hisab 3.6.0 (2.1.0's dependency) has a `least_squares_poly` that scales x
+    and y and works in double-double, so the fits can call it instead of the transcription. Their last bits change with it.
   - The Jacobi rank's sums app, aqq and apq, its app·aqq and 1 + τ² (τ past 1.3·10¹⁵⁴), and the singular values'
     Σ b² over- or underflow. A huge matrix counts +∞ singular values and a tiny one counts none, because the 10⁻¹⁰
     threshold is absolute.
@@ -104,8 +105,9 @@ validated. Returning `Err(KM_ERR_INVALID_INPUT)` instead, as the rest of the lib
   compilation, such as the CRC Handbook's or Luo's bond dissociation energies, and record the source.
 - [ ] IUPAC 2011 hydrogen-bond definition: the acceptor sentence quoted in `src/organic_data.cyr` came from a secondary
   copy. Check it against the published *Pure Appl. Chem.* 83, 1637 PDF.
-- [ ] Na₂CO₃: its ΔGf° is inconsistent with ΔHf° and S° by 2.55 kJ/mol in NBS/CRC. It is pinned in the tests as a known
-  exception.
+- [ ] Formation data that 2.1.0 looked at and kept: SiO₂ (CODATA's −910.7 ± 1.0 kJ/mol, where the Active Thermochemical
+  Tables have −911.65 ± 0.62) is the first to look at again. The least certain of the 35 replaced rows are HBr(g),
+  C₄H₁₀(g), CH₃COOH(l), K₂O(s) and the pair BaCO₃(s) and BaSO₄(s) (ADR 0002 #43).
 
 ### 2.2.x — additive API
 
@@ -114,6 +116,8 @@ None of these breaks an existing call.
 - [ ] `fitting::fit_beer_lambert`: also return the intercept.
 - [ ] `spectroscopy::rydberg_wavelength`: add a nuclear-mass parameter for the reduced-mass correction.
 - [ ] `reaction_dynamics::simulate_stiff`: return the full trajectory (today it returns the endpoints only).
+- [ ] `element`: an accessor for the uncertainty of an atomic weight, or for the two bounds where the standard is an
+  interval (`scripts/oracle/weights.tsv` has both as printed). Asked for by khanij beside the full weights.
 
 ### 2.x — demand-gated
 
@@ -121,20 +125,31 @@ None of these breaks an existing call.
 - [ ] Liquid/stable-phase selection for Peng–Robinson fugacity (the roots are available via `peng_robinson_z_roots`).
 - [ ] The non-metal hydride rule (NaBH₄, SiH₄) in oxidation-state assignment.
 - [ ] Building CSR stoichiometric matrices directly from triplets.
-- [ ] An optional CODATA 2022 update for the measured constants (mₚ, mₙ, u, R∞).
+- [ ] An optional CODATA 2022 update for the other measured constants: u in MeV, mₚ, mₙ, R∞, R∞hc in eV, mₑ/mₚ and the
+  R_H worked out from two of them. The Coulomb constant is CODATA 2022's since 2.1.0 (ADR 0002 #42). Only u in MeV moved
+  by more than its 2018 uncertainty, and about 18,300 golden rows would move, 13,689 of them (the Bohr levels and
+  transitions) for a change of 2.9·10⁻¹³.
+- [ ] `KM_GAS_CONSTANT` with all the digits of the exact N_A·k_B, 8.31446261815324 J/(mol·K). It is Rust's 8.314462618,
+  which CLAUDE.md fixes, 1.8·10⁻¹¹ below it; ushma has the exact value, so a program with both libraries uses two. A
+  change is an ADR 0002 row and moves the results of every function with an R in it.
 - [ ] Faster name lookups (2.0.1's review): generated sorted indexes for `lookup_half_reaction` and
   `lookup_ionic_radius` (`src/electrochemistry.cyr`, `src/inorganic.cyr`: a linear scan at about 4 ns a row today), and
   a per-first-byte index for the element symbols.
 
 ### 3.0 — breaking
 
+- [ ] The Sn²⁺ row of the ionic radii (122 pm, CN 8), which has no source: remove it, or replace it by a radius that has
+  one ([the issue](issues/2026-12-23-shannon-1976-has-no-radius-for-sn2.md) weighs both). Removing it changes
+  `lookup_ionic_radius("Sn", 2)` from a handle to 0 and `KM_IONIC_RADII_COUNT` from 30 to 29. Since 2.1.0 the table says
+  that the number has no source.
 - [ ] Prefix the bare public functions with `km_`, the Cyrius form of the crate's module path (CLAUDE.md already gives
   every public global the `KM_` prefix and the structs and enums carry `Km`). `dist/kimiya.cyr` at 2.0.2 has 215
   public fns with neither `km_` nor `_` (`absorbance`, `activity`, `adiabatic_flame_temperature`, …). A bundle shares
   one namespace with its consumers, and two of these names collide with tanmatra 2.0.2's (also in its 2.1.0 tree):
   `decay_constant(half_life: f64): Result` (`src/nuclear.cyr`; tanmatra `src/decay.cyr`) and the four-argument
-  `q_value` (`src/nuclear.cyr`; tanmatra `src/reaction.cyr`). Both pairs have the same arity, so at cyrius 6.7.18 a
-  program that links both bundles compiles with only a `duplicate fn … last definition wins` warning, and one library
-  silently calls the other's function (bhava's atomic_time bridge, or any program beside tanmatra). Breaking: the
+  `q_value` (`src/nuclear.cyr`; tanmatra `src/reaction.cyr`). Both pairs have the same signature, so a program that
+  links both bundles compiles with only a `duplicate fn … last definition wins` warning (an error under `--strict` since
+  cyrius 6.7.19), and one library silently calls the other's function (bhava's atomic_time bridge, or any program beside
+  tanmatra; tanmatra 2.1.0 still has both names). Breaking: the
   2.x names stay until 3.0, and the rename is coordinated with tanmatra's own prefixing. Found by bhava's sibling survey
   (2026-12-08).

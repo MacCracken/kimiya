@@ -55,7 +55,9 @@ are compared through the stated mapping:
 | 37 *(2026-11-11, the overflow audit's B6)* | `spectroscopy::find_peaks` tests w > RN(RN(min·RN(1 − t)) + RN(max·t)): the rounded threshold decides otherwise for a candidate within a few ulps of the exact min + t·(max − min), at the subnormal grid (`find_peaks([−0, 5·10⁻³²⁴, 0], 0.75)` [], the exact threshold 3.7·10⁻³²⁴), and as far as 2⁵² ulps off where min = −DBL_MAX and max = DBL_MAX (1 − t rounded by 2⁻⁵⁴, times DBL_MAX); `([10, 10.2, 10, 11, 10], 1 − 2⁻⁵³)` [], the exact threshold 11 − 2⁻⁵³ | the **exact predicate** (settled by the main session under the user's policy: "find_peaks' threshold is evaluated exactly"): w > min·(1 − t) + max·t in rational arithmetic, t the given double (1 − t exact), min and max Rust's fold over the finite values, the neighbour tests IEEE, a +∞ candidate above every (finite) threshold; Rust's threshold decides wherever a proven bound separates w from it (\|RN(w − T)\| > B, B = RN(RN(\|min\|·2⁻⁵¹) + RN(\|max\|·2⁻⁵¹)) + 2⁻¹⁰⁷², against the proven error 2.5u(1 + u)(\|min\| + \|max\|) + (1 + u)·2⁻¹⁰⁷⁴), else `_km_peak_above_exact` (the sign of w − min + t·min − t·max, six terms at any exponent, by `src/mathx.cyr`'s new `_km_sign_scaled`). Rust's checks and empty results kept | class A; equal rows plain; the others noted with the port's indices `(v:n i:… …)`, mapped and counted (222 rows: 3 of the 994 rows before B6, 219 of B6's 2,393 edge rows) |
 | 38 *(2026-11-11, the overflow audit's B6; the survey's F16, its flame part — B12 extends this row with the weak acid / base Newton and Peng–Robinson's coefficients)* | `thermochem::adiabatic_flame_temperature` tests the bracket as f(T₀)·f(T_max) < 0, a product that underflows to −0 when \|ΔH\| and the moles are tiny, so a reaction whose balance changes sign is "not bracketed", Err(ComputationError) (`(−10⁻³²⁰, [CO₂ ×10⁻³⁰⁰], 298.15)`; CH₄/air scaled by 10⁻²⁰⁰), and hisab 1.4.0's transcribed bisection tests f(a)·f(b) > 0 likewise | the **exact sign test** (the user's decision "Fix all three iterative edges", the flame's being "the flame bracket's exact sign test"): f(T₀) < 0 < f(T_max) or f(T_max) < 0 < f(T₀), Rust's answer wherever the product does not underflow to a zero (NaN, ±∞ and ±0 operands included, proven), and the bisection's same-sign test likewise (it cannot change a result: the flame calls it only after the bracket proved opposite signs at the same points). Newton, its absolute 10⁻³ J/mol tolerance, every Err and Rust's order kept, so such a system gets Newton's initial guess, Rust's own answer at a scale where the product does not underflow (a known, kept Rust behaviour: at any scale below about 10⁻³ the guess is accepted unconverged) | class B; equal rows plain; the others noted `(f:…)` with the solver path, mapped and counted (273 rows: 16 of the 1,937 rows before B6, Rust's Err there; 257 of B6's 443 edge rows) |
 | 39 *(2026-11-12, the overflow audit's B7; the survey's F15)* | `stoichiometry::balance_equation` runs its fraction-free Gauss–Jordan elimination on i64 with checked arithmetic: where a product pivot·a or factor·a, their difference, the pivot row's negation, a reduced row's gcd (`i64::try_from` of 2⁶³), the lcm of the pivots or x[c] = −(row[f]·(lcm/piv)) leaves i64, it returns Err(ComputationError), "integer overflow while balancing equation", although the null space can be one-dimensional with a positive u32 vector (`[[3037000500, 1, −3037000501], [1, 3037000500, −3037000501]]` Err, its first product 3037000500² past i64::MAX; the answer [1, 1, 1]) | **Rust's algorithm on unbounded integers** (settled by the main session under the user's policy, not asked: "Balancing: multi-word integers, no size limit", the survey's remedy (a)): every step as written — the pivot search, the swap, reduce_row, the sign flip, row_r ← pivot·row_r − factor·row_pivot then reduce_row, the lcm of the pivots, x[c] = −(row[f]·(lcm/piv)), reduce_row(x), the zero, sign and u32 checks, the i128 verification — with mathematical integers, so every overflow Err disappears and every other Err (ambiguous, only the trivial solution, a zero coefficient, mixed signs, past u32, the verification, each InvalidInput, the cap check after) stays at its place in Rust's order. Rust's i64 code runs first, unchanged (`_km_balance_i64`), and at its first overflow the same steps start again from the original matrix on signed multi-word integers (`_km_balance_big`, `_km_sb_*`: 31-bit limbs, Knuth's division, Lehmer's gcd), their tables sized from a proven Hadamard bound (`_km_balance_bits`), so only allocation limits the size | class A; equal rows plain; the others (Rust's overflow Err, the port's Ok) noted with the port's whole result `(v:n i:… …)`, mapped and counted (413 rows: 104 of the 3,329 rows before B7, 309 of B7's 521 edge rows) |
-| 41 *(2026-12-18, 2.0.3; #40 stays reserved for the overflow audit's B10)* | `element::ELEMENTS` gives helium 4.003 and beryllium 9.012, outside the uncertainty of the CIAAW's abridged standard atomic weights (4.0026 ± 0.0001, 9.0122 ± 0.0001), which the table's documentation names as its source | **the CIAAW's values**, 4.0026 and 9.0122; the other 116 weights are Rust's. Every function that reads the table follows | class A (`lookup_by_number`, `lookup_by_symbol`: 4 rows) and B (`molecular_weight`: 40), noted with the port's result, mapped and counted; `percent_composition`, `empirical_formula` and `isotope_pattern` rows stay under #24's, #26's and #23's notes |
+| 41 *(2026-12-18, 2.0.3; extended 2026-12-24, 2.1.0; #40 stays reserved for the overflow audit's B10)* | `element::ELEMENTS` gives helium 4.003 and beryllium 9.012, outside the uncertainty of the CIAAW's abridged standard atomic weights (4.0026 ± 0.0001, 9.0122 ± 0.0001), which the table's documentation names as its source; and 33 other weights to fewer digits than the CIAAW's standard atomic weight has (F 18.998 for 18.998403162, 21 parts per million off) | **the CIAAW's standard atomic weight with all its digits** for the 70 elements that have one (35 differ from Rust's, He 4.002602 and Be 9.0121831 among them; 2.0.3 had the two abridged values), from the records in `scripts/oracle/weights.tsv`; the abridged value for the 14 elements whose standard is an interval, but Rust's 35.453 for Cl and 39.948 for Ar, which are nearer to common materials; Rust's mass numbers for the 34 without one. Every function that reads the table follows | class A (`lookup_by_number`, `lookup_by_symbol`: 70 rows) and B (`molecular_weight`: 319), noted with the port's result, mapped and counted; `percent_composition`, `empirical_formula` and `isotope_pattern` rows stay under #24's, #26's and #23's notes |
+| 42 *(2026-12-24, 2.1.0)* | `potential::COULOMB_CONSTANT` is 8 987 551 792.3 N·m²/C², k_e = 1/(4πε₀) on CODATA 2018's ε₀; CODATA 2022's fine-structure constant moved by 4.5 of its 2018 uncertainties, and k_e with it | **8 987 551 786.2**, on CODATA 2022's ε₀ = 8.8541878188(14)·10⁻¹² F/m, to the one decimal that its uncertainty of 1.4 supports. `coulomb`, `coulomb_force` and `born_lande_lattice_energy` follow; their formulas and semantics (#32) do not change | the constant (1 row) and the three functions' classes; equal rows plain; a row that the constant alone moves noted `[ADR 0002 #42: …]` with the port's value, mapped and counted (5,349: `coulomb` 1,453, `coulomb_force` 713, `born_lande_lattice_energy` 3,182, the constant 1); #32's rows keep #32's note, with the value on the new constant |
+| 43 *(2026-12-24, 2.1.0)* | `thermochem::THERMOCHEM_DATA`, most of it NBS's of 1982, has 35 rows that later evaluations and measurements replace: MgCO₃(s) by 16 kJ/mol in ΔG_f°, a factor of about 700 in an equilibrium constant at 25 °C, the others by at most 3.6; and Na₂CO₃(s), NaHCO₃(s) and K₂O(s) miss ΔG_f° = ΔH_f° − T·ΔS_f° by 2.55, 1.92 and 1.39 kJ/mol | **the later evaluations' rows**, from the cited records in `scripts/oracle/formation.tsv` (CODATA's key values, NEA's volumes 14 and 15, NIST-JANAF, USGS Bulletin 2131, the Active Thermochemical Tables and single papers). Every row then meets that sum within 0.2 kJ/mol. The other 41 rows are Rust's; so are the functions | class A (`THERMOCHEM_DATA` 35 rows, `lookup_thermochem` 44) and B (`reaction_enthalpy` 374, `reaction_gibbs_energy` 381, `reaction_entropy` 404), noted `[ADR 0002 #43: …]` with the port's result, mapped and counted; #33's rows keep #33's note, with the value on the new table |
 
 Deferred with their modules (port plan §2.2), and decided when they port: #5 `bridge::*` →
 `Result` and removal of `ionization_to_bond_energy_estimate`; #10 soorat `from_molecule` →
@@ -1459,7 +1461,7 @@ sum leaves the range; 2, 1 or 0), `_km_fft_ux` (the same operations on `_km_ux_m
 `_km_ux_sqrt_f64` once) and `_km_fft_spectrum_ux` (the slow path: 32·n heap bytes, then the magnitudes to `out`). The
 signal must survive the fast attempt, so the IEEE transform runs in `out` only when cap ≥ 2n and `signal` does not
 overlap out's first 2n values (as before, nothing is allocated then); an aliased signal now has a 16·n-byte heap work
-table, which the bump allocator never frees (the slow path's 32·n bytes too). So `fft_spectrum([1.75·10³⁰⁴])` is
+table (since 2.0.1 from ADR 0007's pool, as the slow path's 32·n bytes). So `fft_spectrum([1.75·10³⁰⁴])` is
 [1.75·10³⁰⁴] (Rust's [∞]), `([−6.96·10⁻³¹⁶])` [6.96·10⁻³¹⁶] (Rust's [0]), `([3.3·10³⁰², 3.0·10³⁰⁴])` [3.0292·10³⁰⁴,
 2.9627·10³⁰⁴] (Rust's [∞, ∞]), `([DBL_MAX])` [DBL_MAX] (Rust's [∞]), `([10²⁰⁰, 1])` [10²⁰⁰, 10²⁰⁰] (Rust's [∞, ∞]: the
 transform in range, the per-bin √) and `([∞, 10³⁰⁰])` Rust's [∞, ∞].
@@ -1632,10 +1634,10 @@ and difference of the exact elimination against these bounds on every golden row
 the largest product 3,641 bits).
 
 **Heap.** `_km_balance_big` takes m row pointers, m·n matrix slots of B/31 + 3 words and 2n + 11 work slots of
-2·(B/31) + 8 words, in one table: a local one of 4,096 words (the survey's 2 × 3, B = 66: 236 words), the bump allocator
-past it (which never frees), Err(ComputationError) when the allocation fails (the allocator refuses one past 2 GiB; a
+2·(B/31) + 8 words, in one table: a local one of 4,096 words (the survey's 2 × 3, B = 66: 236 words), a heap one
+past it (since 2.0.1 from ADR 0007's pool), Err(ComputationError) when the allocation fails (the allocator refuses one past 2 GiB; a
 table past 2⁴⁰ words is refused before it is sized). The bench's 30 × 31 matrix of entries below 2⁴⁵ (B = 1,444) takes
-423 KB a call, a 40 × 41 of 2⁵³ entries (B = 2,280) 1.1 MB. Rows are swapped through their pointers.
+423 KB, a 40 × 41 of 2⁵³ entries (B = 2,280) 1.1 MB. Rows are swapped through their pointers.
 
 **Golden comparison** (as #36 and #37's whole-result notes). The corpus keeps the oracle's values; where the port's
 result differs the note names it: `[ADR 0002 #39: the port returns Rust's fraction-free elimination on unbounded
@@ -1848,6 +1850,65 @@ tokens bit for bit. The generator computes the port's result for `percent_compos
 and `isotope_pattern` (#23) on the corrected weights, so those rows keep their own notes. `validate.py` proves that the
 table is Rust's literals but for these two, that each replaced literal was outside the uncertainty, and that a row is
 noted exactly where the port's result is not the oracle's.
+
+## Addition, 2026-12-24 (2.1.0): #41 extended, #42 and #43
+
+All three replace data of the oracle by better data, under the user's standing direction for the port, accuracy before
+parity ("better data over the oracle's", as #23's isotope table). khanij asked for them on 2026-12-23, after auditing its
+bridge to kimiya against current sources. No function, signature or error changes; the numbers do, which is why the
+release is a minor one.
+
+**#41, the weights with all their digits.** 2.0.3 replaced the two cells that were outside the abridged weight's
+uncertainty and kept the others. That left many at two or three decimals where the CIAAW gives four to nine: Rust's
+fluorine is 21 parts per million low, sodium 10 high, and `isotope_pattern`, which uses the weight of an element without
+isotope data, gave CF₄'s base peak at 87.992 u for 87.993612648. The table now takes, for each element, from the CIAAW's
+"Standard Atomic Weights 2024" (<https://www.ciaaw.org/atomic-weights.htm>) and "Abridged Standard Atomic Weights", both
+read 2026-12-24:
+- the standard atomic weight as printed, where it is one value (70 elements; 35 of Rust's cells differ from it);
+- the abridged value, where the standard is an interval (14 elements), which is what the CIAAW offers when one number is
+  needed. Twelve were that already. **Chlorine and argon keep Rust's 35.453 and 39.948**, the CIAAW's single values before
+  the intervals: they are 2 and 5 parts per million from the means of the isotopic abundances that the CIAAW calls
+  representative (chlorine's as in this library's isotope table, argon's as of air), and the abridged 35.45 and 39.95 are
+  83 and 55. Both lie in their intervals. This is a choice for common materials, and a consumer that
+  wants the abridged value has to say so itself;
+- Rust's mass number for the 34 elements without a standard atomic weight.
+
+The implementation is #23's: the records in `scripts/oracle/weights.tsv`, each value beside its printed form, from which
+the generator writes the column and which `validate.py` reads on its own; `scripts/oracle/weight_sources.py` compares the
+records with fresh downloads of the two pages. An independent check: 20 of the elements with one natural isotope, and
+helium, agree with AME2020's mass of it within 5·10⁻⁶ u (`tests/element.tcyr`).
+
+**#42, the Coulomb constant.** Neither CODATA nor NIST lists k_e; it is derived, k_e = 1/(4πε₀) = αħc/e² with h, c and e
+exact. CODATA 2022 (<https://physics.nist.gov/cuu/Constants/Table/allascii.txt>) gives 8 987 551 786.2(1.4), 6.8·10⁻¹⁰
+below 2018's, more than four of its uncertainties. One decimal is what the uncertainty supports, and it keeps the
+corpus's exact midpoints of `coulomb` and `coulomb_force`. `validate.py` works it out from ε₀ again, and
+`tests/potential.tcyr` from α. The other measured constants
+(u in MeV, m_p, m_n, R∞, R∞hc in eV, mₑ/m_p) stay CODATA 2018's: they moved by less than their uncertainties, except u in
+MeV (4.6 of them, 1.4·10⁻⁹ relative), and `bohr_energy_level` and `bohr_transition_energy` would move 13,689 rows for a
+change of 2.9·10⁻¹³. That stays a demand-gated roadmap item.
+
+**#43, the formation rows.** khanij compared all 76 rows with CODATA's key values, NIST-JANAF, USGS Bulletin 2131 and the
+Active Thermochemical Tables, and the doubtful ones with the papers behind them; 35 are replaced. Its reasons for each,
+with what speaks against it, are in
+[`docs/development/issues/archived/2026-12-23-formation-rows-from-later-evaluations.md`](../development/issues/archived/2026-12-23-formation-rows-from-later-evaluations.md),
+and each row's source stands in `scripts/oracle/formation.tsv` and as a note in `src/thermochem_data.cyr`. What was read
+again for kimiya on 2026-12-24 is every value from NEA's volume 15, Bulletin 2131, NIST-JANAF and the Active
+Thermochemical Tables; volume 14 and the single papers are cited as khanij read them.
+- Rows that hang together were changed together: calcium, lime and calcite; the carbonate, bicarbonate, oxide and
+  hydroxide of sodium; potassium, its oxide and two salts; barite and witherite; NO and NO₂; ammonia and its chloride;
+  methane and ethane.
+- Where no source gives all three numbers, ΔG_f° is worked out from ΔH_f° and S° with this table's elements, to the last
+  digit shown (for BaSO₄(s) ΔH_f° is, from ΔG_f° and S°).
+- The least certain are HBr(g), C₄H₁₀(g), CH₃COOH(l), K₂O(s) (every S° of it is an estimate) and the level of Ba²⁺
+  under BaCO₃(s) and BaSO₄(s), which rests on one calorimetry.
+
+**Golden comparison** (as #23 and #41). The corpus keeps the oracle's values and inputs; the generator works out the
+port's result on the new data and notes the rows where it differs, and the harness requires the noted result: 9,631 of
+the corpus's rows have a new or a changed note, and 22 that differed from the oracle on 2.0.3's weights no longer do.
+Where a row differs from the oracle by its formula too, the older number keeps it (#32, #33, #23, #24, #26) with the
+value on the new data. `validate.py` proves that each table is Rust's literals but for the records of its file, that the
+records' values are their printed forms, that every formation row closes (within 0.01 kJ/mol where worked out, 0.1 where
+printed and 0.2 for the rows kept), and that a row is noted exactly where the port's result is not the oracle's.
 
 ## Consequences
 

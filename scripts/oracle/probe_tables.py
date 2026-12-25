@@ -13,7 +13,8 @@ src/element.cyr, so it tests the data and the harness tests the accessors. Adapt
 tanmatra's probe_tables.py; extend `checks` as the data modules arrive.
 
 - src/constants.cyr: every `const KM_X` against its constants.tsv row (thermo::WATER_SPECIFIC_HEAT
-  included, M2a), and each `std::f64::consts` one (2.0.1: KM_PI) against Python's math value.
+  included, M2a; the Coulomb constant against its ADR 0002 #42 note, the port's value), and each
+  `std::f64::consts` one (2.0.1: KM_PI) against Python's math value.
 - src/phase_data.cyr (M2a): the K_b / K_f constants against constants.tsv; KM_ANTOINE_COUNT, and
   for every ANTOINE_DATA row the name (read through the blob offsets) and the five coefficient
   columns, against the golden `phase::ANTOINE_DATA[]` rows; _KM_PA_PER_MMHG against the golden
@@ -22,8 +23,8 @@ tanmatra's probe_tables.py; extend `checks` as the data modules arrive.
   and omega, read through the struct, against its golden `gas::PR_*` row.
 - src/thermochem_data.cyr (M2b): KM_THERMOCHEM_COUNT and KM_SHOMATE_COUNT; for every THERMOCHEM_DATA row
   the formula and name (through the blob offsets) and ΔH_f°, ΔG_f°, S°, against the golden
-  `thermochem::THERMOCHEM_DATA[]` rows; for every SHOMATE_DATA segment the formula and the seven
-  coefficient / range columns, against the golden `thermochem::SHOMATE_DATA[]` rows.
+  `thermochem::THERMOCHEM_DATA[]` rows (their ADR 0002 #43 notes where they have one); for every
+  SHOMATE_DATA segment the formula and the seven coefficient / range columns, against the golden `thermochem::SHOMATE_DATA[]` rows.
 - src/electrochemistry_data.cyr (M3a): KM_STANDARD_POTENTIALS_COUNT; for every STANDARD_POTENTIALS row the
   equation (its UTF-8 bytes through the blob offsets) and couple, the electron count and E°, against the golden
   `electrochemistry::STANDARD_POTENTIALS[]` rows. src/constants.cyr's checks cover the ten solution constants.
@@ -38,8 +39,8 @@ tanmatra's probe_tables.py; extend `checks` as the data modules arrive.
   golden Lyman line u32::MAX − 1 (1/R_H, and 1/(RYDBERG / (1 + ratio))).
 - src/element_data.cyr (M1): for every row of ELEMENTS, the atomic number, symbol, name,
   atomic mass, electronegativity (presence flag and value) and category, against the golden
-  `element::lookup_by_number` row of that Z; for every row of ELEMENT_PROPERTIES, the atomic
-  number, IE1, EA, covalent radius and the flattened oxidation states, against the golden
+  `element::lookup_by_number` row of that Z (its ADR 0002 #41 note where it has one); for every row of
+  ELEMENT_PROPERTIES, the atomic number, IE1, EA, covalent radius and the flattened oxidation states, against the golden
   `element::lookup_properties` row. The category enum is checked by name: each golden
   `e:ElementCategory.<Variant>` must be the value of KM_ELEMENT_CATEGORY_<SNAKE> as compiled.
 """
@@ -50,13 +51,13 @@ root = Path(sys.argv[1]).resolve()
 work = root / "build/oracle-probe"
 work.mkdir(parents=True, exist_ok=True)
 
-def rows(name, port=False):
-    """The golden rows' (fn, class, input tokens, output tokens). port=True takes the outputs from an ADR 0002 #23 note
-    where the row has one (M4e-4: the port's isotope table differs from the oracle's; the note's trailing `(<tokens>)]`)."""
+def rows(name, port=None):
+    """The golden rows' (fn, class, input tokens, output tokens). port=<n> takes the outputs from an ADR 0002 #<n> note
+    where the row has one (a table or constant whose value is not the oracle's; the note's trailing `(<tokens>)]`)."""
     for line in (root / f"tests/golden/{name}.tsv").read_text().splitlines():
         if not line.startswith("#"):
             fn, cls, ins, outs, note = line.split("\t")
-            m = re.search(r"\[ADR 0002 #23: .* \(([^()]*)\)\]$", note) if port else None
+            m = re.search(rf"\[ADR 0002 #{port}: .* \((.*)\)\]$", note) if port else None
             yield fn, cls, ins.split(" "), (m.group(1) if m else outs).split(" ")
 
 def unpct(t):
@@ -87,7 +88,7 @@ def fail(msg):
 
 # ── src/constants.cyr ───────────────────────────────────────────────────────────────
 golden = {}  # "element::AVOGADRO" -> "f:<bits>"
-for fn, cls, ins, outs in rows("constants"):
+for fn, cls, ins, outs in rows("constants", port=42):
     golden[ins[0][2:]] = outs[0]
 cyr = (root / "src/constants.cyr").read_text()
 nconst = 0
@@ -117,7 +118,7 @@ if declared != nconst:
 # ── src/element_data.cyr ────────────────────────────────────────────────────────────
 data = (root / "src/element_data.cyr").read_text()
 by_z = {}
-for fn, cls, ins, outs in rows("element"):
+for fn, cls, ins, outs in rows("element", port=41):
     if fn == "element::lookup_by_number" and outs != ["n:"]:
         by_z[int(ins[0][2:])] = outs
 props = []
@@ -241,7 +242,7 @@ nm2a = len(checks) - nm2a_before
 nm2b_before = len(checks)
 tdata = (root / "src/thermochem_data.cyr").read_text()
 tc_rows, sh_rows, tc_len, sh_len = {}, {}, None, None
-for fn, cls, ins, outs in rows("thermochem"):
+for fn, cls, ins, outs in rows("thermochem", port=43):
     if fn == "thermochem::THERMOCHEM_DATA[]":
         tc_rows[int(ins[0][2:])] = outs
     elif fn == "thermochem::SHOMATE_DATA[]":
@@ -478,7 +479,7 @@ nm4c = len(checks) - nm4c_before
 nm4e_before = len(checks)
 sdata = (root / "src/spectroscopy_data.cyr").read_text()
 series, abund, lyman_top = [], {}, None
-for fn, cls, ins, outs in rows("spectroscopy", port=True):
+for fn, cls, ins, outs in rows("spectroscopy", port=23):
     if fn == "SpectralSeries::n_lower":
         series.append((ins[0][2:].split(".", 1)[1], outs[0]))
     elif fn == "spectroscopy::isotope_abundances":

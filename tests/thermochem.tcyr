@@ -177,35 +177,36 @@ fn _t_entropy_always_positive() {
 
 # ── reaction calculations ───────────────────────────────────────────────────────────
 
-# ADR 0002 #1: Rust's −890.36 kJ/mol ± 0.1 is −890 360 J/mol ± 100.
+# ADR 0002 #1: Rust's kJ/mol are J/mol here, ± 0.1 kJ/mol. The value is on #43's ΔH_f° of methane (Rust: −890.36
+# kJ/mol).
 fn _t_combustion_of_methane_enthalpy() {
     test_group("combustion_of_methane_enthalpy");
-    # CH₄(g) + 2O₂(g) → CO₂(g) + 2H₂O(l): ΔH° = [−393.51 + 2(−285.83)] − [−74.81 + 0] = −890.36 kJ/mol
+    # CH₄(g) + 2O₂(g) → CO₂(g) + 2H₂O(l): ΔH° = [−393.51 + 2(−285.83)] − [−74.50 + 0] = −890.67 kJ/mol
     var p = sp2("CO2(g)", 1.0, "H2O(l)", 2.0);
     var r = sp2("CH4(g)", 1.0, "O2(g)", 2.0);
     var t, v = reaction_enthalpy(p, 2, r, 2);
     var dh: f64 = v;
-    assert(is_ok(t) == 1 && near(dh, -890360.0, 100.0), "CH4 combustion ~ -890 kJ/mol, in J/mol");
+    assert(is_ok(t) == 1 && near(dh, -890670.0, 100.0), "CH4 combustion ~ -890 kJ/mol, in J/mol");
 }
 
-# ADR 0002 #1: Rust's −817.90 kJ/mol ± 0.1 is −817 900 J/mol ± 100.
+# ADR 0002 #1 and #43: [−394.36 + 2(−237.13)] − [−50.431] = −818.189 kJ/mol ± 0.1 (Rust: −817.90).
 fn _t_combustion_of_methane_gibbs() {
     test_group("combustion_of_methane_gibbs");
     var p = sp2("CO2(g)", 1.0, "H2O(l)", 2.0);
     var r = sp2("CH4(g)", 1.0, "O2(g)", 2.0);
     var t, v = reaction_gibbs_energy(p, 2, r, 2);
     var dg: f64 = v;
-    assert(is_ok(t) == 1 && near(dg, -817900.0, 100.0), "CH4 combustion dG ~ -818 kJ/mol, in J/mol");
+    assert(is_ok(t) == 1 && near(dg, -818189.0, 100.0), "CH4 combustion dG ~ -818 kJ/mol, in J/mol");
 }
 
 fn _t_combustion_of_methane_entropy() {
     test_group("combustion_of_methane_entropy");
-    # ΔS° = [213.79 + 2(69.91)] − [186.26 + 2(205.15)] = −242.95 J/(mol·K)
+    # ΔS° = [213.79 + 2(69.91)] − [186.371 + 2(205.15)] = −243.061 J/(mol·K) (Rust: −242.95; ADR 0002 #43)
     var p = sp2("CO2(g)", 1.0, "H2O(l)", 2.0);
     var r = sp2("CH4(g)", 1.0, "O2(g)", 2.0);
     var t, v = reaction_entropy(p, 2, r, 2);
     var ds: f64 = v;
-    assert(is_ok(t) == 1 && near(ds, -242.95, 0.1), "CH4 combustion dS ~ -243 J/(mol K)");
+    assert(is_ok(t) == 1 && near(ds, -243.061, 0.1), "CH4 combustion dS ~ -243 J/(mol K)");
 }
 
 fn _t_reaction_unknown_formula_is_error() {
@@ -214,13 +215,13 @@ fn _t_reaction_unknown_formula_is_error() {
     assert_eq(is_err_result(t), 1, "XeF6(g)");
 }
 
-# ADR 0002 #1: Rust's −92.22 kJ/mol ± 0.1 is −92 220 J/mol ± 100.
+# ADR 0002 #1 and #43: −91.074 kJ/mol is −91 074 J/mol, ± 100 as Rust's −92.22 ± 0.1.
 fn _t_haber_process_enthalpy() {
     test_group("haber_process_enthalpy");
-    # N₂(g) + 3H₂(g) → 2NH₃(g): ΔH° = 2(−46.11) − 0 = −92.22 kJ/mol
+    # N₂(g) + 3H₂(g) → 2NH₃(g): ΔH° = 2(−45.537) − 0 = −91.074 kJ/mol
     var t, v = reaction_enthalpy(sp1("NH3(g)", 2.0), 1, sp2("N2(g)", 1.0, "H2(g)", 3.0), 2);
     var dh: f64 = v;
-    assert(is_ok(t) == 1 && near(dh, -92220.0, 100.0), "Haber ~ -92 kJ/mol, in J/mol");
+    assert(is_ok(t) == 1 && near(dh, -91074.0, 100.0), "Haber ~ -91 kJ/mol, in J/mol");
 }
 
 fn _t_gibbs_enthalpy_entropy_consistency() {
@@ -832,15 +833,16 @@ fn _t_adiabatic_flame_root_outside_data_range_is_error() {
 
 # ── table data ──────────────────────────────────────────────────────────────────────
 
+# ADR 0002 #43: NEA 14's 96.000 in place of the CRC's 94.14; the test keeps Rust's name.
 fn _t_k2o_entropy_matches_crc() {
     test_group("k2o_entropy_matches_crc");
     var s0: f64 = s_of("K2O(s)");
-    assert(near(s0, 94.1, 0.05), "K2O S");
+    assert(near(s0, 96.0, 0.05), "K2O S");
 }
 
 fn _t_butane_row_is_self_consistent() {
     test_group("butane_row_is_self_consistent");
-    # NBS: ΔHf −126.15, ΔGf −17.03, S° 310.23.
+    # ADR 0002 #43: ΔHf −125.50, ΔGf −16.28, S° 310.02 (Rust, NBS: −126.15, −17.03, 310.23).
     var d = lookup_thermochem("C4H10(g)");
     var s_c: f64 = s_of("C(graphite)");
     var s_h2: f64 = s_of("H2(g)");
@@ -867,7 +869,7 @@ fn _element_row(formula, s: f64) {
     return 0;
 }
 
-# ADR 0002 #1: Rust's ΔG = −320.48 kJ/mol ± 0.01 is −320 480 J/mol ± 10.
+# ADR 0002 #1 and #43: ΔG = −320.33 kJ/mol ± 0.01 is −320 330 J/mol ± 10 (Rust: −320.48).
 fn _t_added_standard_state_elements() {
     test_group("added_standard_state_elements");
     _element_row("Zn(s)", 41.63);
@@ -878,7 +880,7 @@ fn _t_added_standard_state_elements() {
     # Formation reactions that needed them now resolve.
     var t, v = reaction_gibbs_energy(sp1("ZnO(s)", 1.0), 1, sp2("Zn(s)", 1.0, "O2(g)", 0.5), 2);
     var dg: f64 = v;
-    assert(is_ok(t) == 1 && near(dg, -320480.0, 10.0), "ZnO formation dG, in J/mol");
+    assert(is_ok(t) == 1 && near(dg, -320330.0, 10.0), "ZnO formation dG, in J/mol");
 }
 
 # The two-byte code of an element symbol (its first two bytes; one-letter symbols end in NUL).
@@ -965,8 +967,9 @@ fn parse_simple_formula(formula, codes, counts): i64 {
 
 fn _t_table_gibbs_enthalpy_entropy_consistency() {
     test_group("table_gibbs_enthalpy_entropy_consistency");
-    # ΔG_f° ≈ ΔH_f° − 298.15·ΔS_f°, ΔS_f° = S°(compound) − Σ S°(elements). Na2CO3(s)'s source values are
-    # themselves inconsistent: its deviation is pinned at −2.55 kJ/mol (Rust's KNOWN_INCONSISTENT).
+    # ΔG_f° ≈ ΔH_f° − 298.15·ΔS_f°, ΔS_f° = S°(compound) − Σ S°(elements), to 0.2 kJ/mol on every row (C8H18(l) is the
+    # farthest, 0.16). Rust allows 2.0, and pins Na2CO3(s)'s −2.55 (KNOWN_INCONSISTENT); its table fails 0.2 on six
+    # rows, all of them ADR 0002 #43's.
     var codes: i64[8];
     var counts: f64[8];
     var checked = 0;
@@ -1003,16 +1006,22 @@ fn _t_table_gibbs_enthalpy_entropy_consistency() {
             var s0: f64 = thermochem_data_s_standard_j(h);
             var dg_calc: f64 = hf - ((298.15 * (s0 - s_elements)) / 1000.0);
             var diff: f64 = dg_calc - gf;
-            if (streq(fo, "Na2CO3(s)") == 1) {
-                assert(near(diff, -2.55, 0.05), "Na2CO3(s): the pinned deviation");
-            } else {
-                assert(near(diff, 0.0, 2.0), fo);
-            }
+            assert(near(diff, 0.0, 0.2), fo);
         }
         h = h + 1;
     }
     # Every non-element row has all its elements in the table.
     assert_eq(checked, KM_THERMOCHEM_COUNT - 22, "rows checked");
+}
+
+# Cyrius-only (ADR 0002 #43): a reaction whose enthalpy has been measured by itself, which the table's own consistency
+# cannot see. MgO(s) + CO2(g) → MgCO3(s) is −116.68 ± 0.47 kJ/mol from the decomposition pressures of magnesite (Koziol
+# and Newton 1995, Am. Mineral. 80, 1252); Rust's MgCO3(s) row gives −100.69.
+fn _t_magnesite_from_oxides_matches_experiment() {
+    test_group("magnesite_from_oxides_matches_experiment");
+    var t, v = reaction_enthalpy(sp1("MgCO3(s)", 1.0), 1, sp2("MgO(s)", 1.0, "CO2(g)", 1.0), 2);
+    var dh: f64 = v;
+    assert(is_ok(t) == 1 && near(dh, -116680.0, 470.0), "MgO + CO2 -> MgCO3: -116.68 kJ/mol");
 }
 
 fn _t_high_temperature_segments_match_janaf() {
@@ -1135,7 +1144,7 @@ fn _t_cyrius_adr_0002_1_joules() {
     assert(is_ok(tf) == 1 && near(tflame, 2327.0, 10.0), "the J/mol result feeds the flame directly");
     var ts, vs = reaction_entropy(p, 2, r, 2);
     var ds: f64 = vs;
-    assert(is_ok(ts) == 1 && near(ds, -5.11, 0.01), "entropy stays J/(mol K)");
+    assert(is_ok(ts) == 1 && near(ds, -5.221, 0.01), "entropy stays J/(mol K)");
 }
 
 # The products' resolved segments for the private solver helpers (as adiabatic_flame_temperature
@@ -1549,6 +1558,7 @@ fn main() {
     _t_butane_row_is_self_consistent();
     _t_added_standard_state_elements();
     _t_table_gibbs_enthalpy_entropy_consistency();
+    _t_magnesite_from_oxides_matches_experiment();
     _t_high_temperature_segments_match_janaf();
     _t_adiabatic_flame_rich_methane_with_co_product();
     _t_cyrius_species_lists();

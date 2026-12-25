@@ -3,18 +3,19 @@
 #
 # CFSE is in units of Δ_oct, moments in Bohr magnetons, the Born–Landé energy in J/mol and the Born–Haber one in
 # kJ/mol, radii in pm. The data — KmLigand and its field strengths, Rust's private octahedral occupancy and
-# unpaired-electron tables, the Madelung constants and Born exponents, the 30 Shannon IONIC_RADII rows — is
-# src/inorganic_data.cyr (generated); AVOGADRO, ELEMENTARY_CHARGE and COULOMB_CONSTANT are src/constants.cyr's.
-# Fallible functions return a value-form Result whose Err payload is a KM_ERR_* code, and reject NaN and ±∞ inputs.
-# Every expression keeps Rust's operation order, so every result is bit-identical (classes A and B), but four (ADR 0002
-# #12, #15, #32 and #33): the CFSE
-# is computed exactly, (3·e_g − 2·t₂g) / 5 in one correctly rounded division (ADR 0002 #12; the golden rows where Rust's
-# −0.4·t₂g + 0.6·e_g misses it are mapped by the harness and reported as accepted under ADR 2), and Δ_tet is the
-# correctly rounded 4Δ/9 also where Rust's Δ·4 overflows (ADR 0002 #15, mapped the same way). ADR 0002 #32 (the overflow
-# audit's B3, #20's semantics): born_lande_lattice_energy is Rust's chain where it stays in the normal range (Rust's
-# bits) and otherwise Rust's sequence with an unbounded exponent, the final product rounded once (mapped the same way);
-# its (1 − 1/n) stays Rust's (M4b's review). ADR 0002 #33 (the audit's B4, #20's semantics): born_haber_lattice_energy's
-# chain of differences likewise, the last difference rounded once.
+# unpaired-electron tables, the Madelung constants and Born exponents, the 30 IONIC_RADII rows (Shannon 1976, but for
+# Sn²⁺, which has no source: src/inorganic_data.cyr's comment) — is src/inorganic_data.cyr (generated); AVOGADRO,
+# ELEMENTARY_CHARGE and COULOMB_CONSTANT are src/constants.cyr's. Fallible functions return a value-form Result whose
+# Err payload is a KM_ERR_* code, and reject NaN and ±∞ inputs. Every expression keeps Rust's operation order, so every
+# result is bit-identical (classes A and B), but four (ADR 0002 #12, #15, #32 and #33) and the Born–Landé energy, on
+# another Coulomb constant (#42): the CFSE is computed exactly, (3·e_g − 2·t₂g) / 5 in one correctly rounded division
+# (ADR 0002 #12; the golden rows where Rust's −0.4·t₂g + 0.6·e_g misses it are mapped by the harness and reported as
+# accepted under ADR 2), and Δ_tet is the correctly rounded 4Δ/9 also where Rust's Δ·4 overflows (ADR 0002 #15, mapped
+# the same way). ADR 0002 #32 (the overflow audit's B3, #20's semantics): born_lande_lattice_energy is Rust's chain
+# where it stays in the normal range and otherwise Rust's sequence with an unbounded exponent, the final product rounded
+# once (mapped the same way); its (1 − 1/n) stays Rust's (M4b's review), and its k_e is CODATA 2022's (ADR 0002 #42).
+# ADR 0002 #33 (the audit's B4, #20's semantics): born_haber_lattice_energy's chain of differences likewise, the last
+# difference rounded once.
 #
 # - Rust's integers are words here, never wrapped (port plan §6.4). A d-electron or unpaired-electron count (`u8`)
 #   outside 0 ..= 255, an ion charge (`u32`) outside 0 ..= u32::MAX, an ionic-radius charge (`i8`) outside
@@ -133,10 +134,11 @@ fn unpaired_electrons_oct(d_electrons, high_spin): Result {
 # 5–12). Computed in Rust's order, `−k_e · N_A · M · z⁺ · z⁻ · e · e / r₀ · (1 − 1/n)` left to right. Ok(U);
 # Err(KM_ERR_INVALID_INPUT) if r₀ is not positive and finite, n is not finite or ≤ 1, M is not positive and finite, or
 # either charge is 0 or outside 0 ..= u32::MAX (in that order). ADR 0002 #32 (the overflow audit's B3, #20's semantics:
-# the factor (1 − 1/n) is a sum, left as Rust's in M4b): Rust's chain where it stays in the normal range (Rust's bits),
-# otherwise the same sequence with an unbounded exponent and the final product rounded once (_km_born_lande_ux): a
-# prefix (−k_e·N_A·M·z⁺·z⁻) past DBL_MAX (M above about 3·10²⁷⁴/(z⁺·z⁻)) or a subnormal M, which e² and /r₀ bring back
-# (Rust: −∞, −0 or a degraded value). Mirrors `inorganic::born_lande_lattice_energy`, with ADR 0002 #32.
+# the factor (1 − 1/n) is a sum, left as Rust's in M4b): Rust's chain where it stays in the normal range (with CODATA
+# 2022's k_e, ADR 0002 #42, so not Rust's bits), otherwise the same sequence with an unbounded exponent and the final
+# product rounded once (_km_born_lande_ux): a prefix (−k_e·N_A·M·z⁺·z⁻) past DBL_MAX (M above about 3·10²⁷⁴/(z⁺·z⁻)) or
+# a subnormal M, which e² and /r₀ bring back (Rust: −∞, −0 or a degraded value). Mirrors
+# `inorganic::born_lande_lattice_energy`, with ADR 0002 #32 and #42.
 #must_use
 fn born_lande_lattice_energy(madelung: f64, z_cation, z_anion, r0_m: f64, born_exponent: f64): Result {
     if (_km_is_positive(r0_m) != 1) { return Err(KM_ERR_INVALID_INPUT); }
@@ -277,10 +279,11 @@ fn _km_ionic_radius_row(h): i64 {
     return 0 - 1;
 }
 
-# The Shannon (1976) ionic radius of the ion with element symbol `symbol` (a C string, exact and case-sensitive:
-# "Fe") and charge `charge` (in e, negative for anions; a Rust i8, as a word), as a handle (its IONIC_RADII row + 1),
-# whatever its coordination number; 0 when no row matches, `symbol` is 0, or charge is outside −128 ..= 127. The first
-# match in table order, as Rust's linear `find` (each ion has one row). Mirrors `inorganic::lookup_ionic_radius`.
+# The ionic radius (Shannon 1976, but for Sn²⁺: src/inorganic_data.cyr) of the ion with element symbol `symbol` (a C
+# string, exact and case-sensitive: "Fe") and charge `charge` (in e, negative for anions; a Rust i8, as a word), as a
+# handle (its IONIC_RADII row + 1), whatever its coordination number; 0 when no row matches, `symbol` is 0, or charge is
+# outside −128 ..= 127. The first match in table order, as Rust's linear `find` (each ion has one row). Mirrors
+# `inorganic::lookup_ionic_radius`.
 #must_use
 fn lookup_ionic_radius(symbol, charge): i64 {
     if (symbol == 0 || charge < (0 - 128) || charge > 127) { return 0; }
@@ -326,8 +329,8 @@ fn ionic_radius_coordination(h): i64 {
     return KM_IONIC_RADII_COORDINATION[row];
 }
 
-# The effective ionic radius of IONIC_RADII handle h in pm (Shannon 1976); NaN for an invalid handle. Mirrors
-# `IonicRadius::radius_pm`.
+# The effective ionic radius of IONIC_RADII handle h in pm (Shannon 1976, but for Sn²⁺, whose 122 pm he does not give:
+# src/inorganic_data.cyr); NaN for an invalid handle. Mirrors `IonicRadius::radius_pm`.
 #must_use
 fn ionic_radius_radius_pm(h): f64 {
     var row = _km_ionic_radius_row(h);

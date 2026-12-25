@@ -12,25 +12,114 @@
 //!   states flattened into start / count columns over one `i8` member table (probed: `i8`
 //!   arrays sign-extend on read).
 //!
-//! Every value is read through the oracle's public API (`ELEMENTS`, `ELEMENT_PROPERTIES`). The
-//! Rust source is read only for comments: the doc comments of the enum, its variants, the
-//! statics and the struct fields, and the `//` notes on individual cells (the IUPAC conventional
+//! Every value is read through the oracle's public API (`ELEMENTS`, `ELEMENT_PROPERTIES`), but for the
+//! atomic weights (ADR 0002 #41): those are the cited source file's, `scripts/oracle/weights.tsv`, checked against the
+//! oracle's by [`weights`] before anything is written. The Rust source is read only for comments: the doc comments of the
+//! enum, its variants, the statics and the struct fields, and the `//` notes on individual cells (the IUPAC conventional
 //! and CIAAW 2024 atomic weights), which travel as the cells' label comments.
 
 use crate::cyr::{Elem, doc_comment, doc_comment_after, header, snake, string_column, table};
 use crate::m_element::CATEGORIES;
-use kimiya::element::{ELEMENT_PROPERTIES, ELEMENTS, lookup_by_number};
+use kimiya::element::{ELEMENT_PROPERTIES, ELEMENTS, Element, lookup_by_number};
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
+use std::sync::LazyLock;
 
-/// ADR 0002 #41: the atomic weights the port corrects, (Z, the CIAAW's abridged value). Rust 1.2.0 rounds helium's and
-/// beryllium's to three decimals, outside the uncertainty the CIAAW gives with them.
-pub const WEIGHTS_41: [(u8, f64); 2] = [(2, 4.0026), (4, 9.0122)];
+/// The cited standard atomic weights (ADR 0002 #41); its header describes the records.
+const WEIGHTS_TSV: &str = include_str!("../weights.tsv");
+
+/// One record of [`WEIGHTS_TSV`].
+struct Weight {
+    /// A `standard` record: a single value with its uncertainty. Otherwise an `interval`.
+    single: bool,
+    /// The port's atomic weight.
+    value: f64,
+    /// The standard atomic weight as the CIAAW prints it, `4.002 602(2)` or `[6.938, 6.997]`.
+    printed: String,
+}
+
+static WEIGHTS: LazyLock<Result<BTreeMap<u8, Weight>, String>> = LazyLock::new(read_weights);
+
+/// The records by Z, each checked against its printed values and against the oracle: the same symbol; a `standard`
+/// value is the printed value's digits and within 0.001 of Rust's (a slip in a digit would not be); an `interval` value
+/// is Rust's own and the abridged one, or for Cl and Ar lies in the interval; and an element without a record has a whole
+/// number in Rust, its mass number.
+fn read_weights() -> Result<BTreeMap<u8, Weight>, String> {
+    let mut out = BTreeMap::new();
+    let number = |s: &str| s.replace(' ', "").parse::<f64>().map_err(|e| format!("weights.tsv: {s:?}: {e}"));
+    for line in WEIGHTS_TSV.lines().filter(|l| !l.is_empty() && !l.starts_with('#')) {
+        let bad = |why: &str| format!("weights.tsv: {line:?}: {why}");
+        let fields: Vec<&str> = line.split('\t').collect();
+        let [kind, z, symbol, value, printed, abridged] = fields[..] else {
+            return Err(bad("not six fields"));
+        };
+        let z: u8 = z.parse().map_err(|_| bad("no atomic number"))?;
+        let el = lookup_by_number(z).ok_or_else(|| bad("no such element"))?;
+        if el.symbol != symbol {
+            return Err(bad("another symbol than the oracle's"));
+        }
+        let w = number(value)?;
+        let single = kind == "standard";
+        if single {
+            let digits = printed.split_once('(').ok_or_else(|| bad("no uncertainty"))?.0.replace(' ', "");
+            if digits != value || (w - el.atomic_mass).abs() > 0.001_000_001 {
+                return Err(bad("not the printed value's digits, or not the oracle's weight to three decimals"));
+            }
+        } else {
+            let ends = printed.trim_start_matches('[').trim_end_matches(']').split_once(", ");
+            let (lo, hi) = ends.ok_or_else(|| bad("no interval"))?;
+            let (single_value, _) = abridged.split_once(" ± ").ok_or_else(|| bad("no abridged value"))?;
+            let cited = if KEPT_41.contains(&z) {
+                number(lo)? <= w && w <= number(hi)?
+            } else {
+                number(single_value)?.to_bits() == w.to_bits()
+            };
+            if kind != "interval" || !cited || w.to_bits() != el.atomic_mass.to_bits() {
+                return Err(bad("not the abridged value (Cl, Ar: not in the interval), or not the oracle's weight"));
+            }
+        }
+        if out.insert(z, Weight { single, value: w, printed: printed.to_string() }).is_some() {
+            return Err(bad("a second record"));
+        }
+    }
+    for el in ELEMENTS {
+        if !out.contains_key(&el.atomic_number) && el.atomic_mass.fract() != 0.0 {
+            return Err(format!("weights.tsv: no record for {}, whose weight in Rust is no mass number", el.symbol));
+        }
+    }
+    Ok(out)
+}
+
+/// The cited weights, or the first record that failed its checks.
+fn weights() -> Result<&'static BTreeMap<u8, Weight>, String> {
+    WEIGHTS.as_ref().map_err(Clone::clone)
+}
 
 /// The port's atomic weight of element `z`, whose weight in the oracle is `rust` (ADR 0002 #41).
 pub fn port_weight(z: u8, rust: f64) -> f64 {
-    WEIGHTS_41.iter().find(|(n, _)| *n == z).map_or(rust, |(_, w)| *w)
+    match weights() {
+        Ok(w) => w.get(&z).map_or(rust, |w| w.value),
+        Err(e) => panic!("{e}"),
+    }
 }
+
+/// The comment of element `el`'s cell: Rust's own note, or where the weight comes from.
+fn weight_label(el: &Element, w: Option<&Weight>, note: Option<&String>) -> String {
+    match (note, w) {
+        (Some(n), _) => format!("{}: {n}", el.symbol),
+        (None, Some(w)) if w.single && w.value.to_bits() != el.atomic_mass.to_bits() => {
+            format!("{}: {}; Rust has {:?} (ADR 0002 #41).", el.symbol, w.printed, el.atomic_mass)
+        }
+        (None, Some(w)) if !w.single && KEPT_41.contains(&el.atomic_number) => {
+            format!("{}: the standard value before the interval {} (ADR 0002 #41).", el.symbol, w.printed)
+        }
+        (None, Some(w)) if !w.single => format!("{}: the abridged value of {}.", el.symbol, w.printed),
+        _ => el.symbol.to_string(),
+    }
+}
+
+/// Cl and Ar, which keep Rust's 35.453 and 39.948 instead of the abridged 35.45 and 39.95 (weights.tsv says why).
+const KEPT_41: [u8; 2] = [17, 18];
 
 fn member(variant: &str) -> String {
     format!("KM_ELEMENT_CATEGORY_{}", snake(variant))
@@ -130,8 +219,8 @@ pub fn emit(src: &str, provenance: &str) -> Result<String, String> {
             "Element rows are indexed by Z − 1: a handle (src/element.cyr) is row + 1, which is Z.\n\
              Property rows are in Rust's order; a property handle is row + 1. KmElementCategory\n\
              follows the Rust declaration order and is append-only. f64 cells are the oracle's\n\
-             values as round-trip decimals, but for the atomic weights of He and Be, which are the\n\
-             CIAAW's (ADR 0002 #41); tests/golden/element.tsv pins every cell.",
+             values as round-trip decimals, but for the atomic weights, which are the CIAAW's, from\n\
+             scripts/oracle/weights.tsv (ADR 0002 #41); tests/golden/element.tsv pins every cell.",
         ],
     );
 
@@ -181,22 +270,27 @@ pub fn emit(src: &str, provenance: &str) -> Result<String, String> {
         &names,
     )?);
 
+    let cited = weights()?;
     let v = ELEMENTS.iter().map(|el| port_weight(el.atomic_number, el.atomic_mass)).collect();
     let mass_labels: Vec<String> = ELEMENTS
         .iter()
-        .map(
-            |el| match notes.get(&(el.atomic_number, "atomic_mass".to_string())) {
-                Some(n) => format!("{}: {n}", el.symbol),
-                None if WEIGHTS_41.iter().any(|(z, _)| *z == el.atomic_number) => {
-                    format!("{}: the CIAAW's abridged value, where Rust has {} (ADR 0002 #41).", el.symbol, el.atomic_mass)
-                }
-                None => el.symbol.to_string(),
-            },
-        )
+        .map(|el| {
+            let note = notes.get(&(el.atomic_number, "atomic_mass".to_string()));
+            weight_label(el, cited.get(&el.atomic_number), note)
+        })
         .collect();
+    let single = cited.values().filter(|w| w.single).count();
     out.push_str(&table(
         "KM_ELEMENT_ATOMIC_MASS",
-        &field_doc(src, "Element", "atomic_mass", idx)?,
+        &format!(
+            "Atomic weight in g/mol (ADR 0002 #41): the CIAAW's standard atomic weight with all its digits for the {single}\n\
+             elements that have a single one, and its abridged value for the {} whose standard weight is an interval, but for\n\
+             Cl and Ar, which keep Rust's 35.453 and 39.948: closer to common chloride (35.4529) and to argon of air\n\
+             (39.9478) than the abridged 35.45 and 39.95. For the {} elements without a standard atomic weight, the mass\n\
+             number of a long-lived isotope.\n{idx}; mirrors `Element::atomic_mass`.",
+            cited.len() - single,
+            ELEMENTS.len() - cited.len(),
+        ),
         &Elem::F64(v),
         &mass_labels,
     )?);

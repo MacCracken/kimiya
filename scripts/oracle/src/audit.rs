@@ -48,11 +48,12 @@ use std::hint::black_box as bb;
 use crate::exact::{Int, Ux, cr_monomial, cr_sqrt_monomial, cr_sqrt_ratio};
 use crate::grids::{Rng, pow2};
 use crate::m_reaction::res;
+use crate::t_constants::COULOMB_CONSTANT_2022;
 use crate::tsv::{Class, Module, Tok, f, i, s};
 use kimiya::electrochemistry::{
     ELEMENTARY_CHARGE, FARADAY, faraday_charge_required, faraday_mass_deposited, faraday_mass_ratio, nernst_potential,
 };
-use crate::t_thermochem::shomate_fields;
+use crate::t_thermochem::{port_formation_row, shomate_fields};
 use kimiya::inorganic::born_haber_lattice_energy;
 use kimiya::kinetics::zero_order_concentration;
 use kimiya::nuclear::q_value;
@@ -1162,30 +1163,24 @@ pub fn port_width(w: f64, mu: f64, d: f64) -> Option<f64> {
 }
 
 /// ADR 0002 #32: `coulomb`, k_e·q₁·q₂/r rounded once (k_e as its double) for finite charges (Rust's ((k_e·q₁)·q₂)/r
-/// otherwise), after Rust's check of r.
-pub fn port_coulomb(q1: f64, q2: f64, r: f64) -> Option<f64> {
-    pos(r).then(|| {
-        if q1.is_finite() && q2.is_finite() { cr_monomial(&[COULOMB_CONSTANT, q1, q2], &[r]) } else { COULOMB_CONSTANT * q1 * q2 / r }
-    })
+/// otherwise), after Rust's check of r. `ke` is the port's constant (#42), or Rust's.
+pub fn port_coulomb(ke: f64, q1: f64, q2: f64, r: f64) -> Option<f64> {
+    pos(r).then(|| if q1.is_finite() && q2.is_finite() { cr_monomial(&[ke, q1, q2], &[r]) } else { ke * q1 * q2 / r })
 }
 
 /// ADR 0002 #32: `coulomb_force`, k_e·q₁·q₂/(r·r) rounded once for finite charges (Rust's ((k_e·q₁)·q₂)/(r·r) otherwise).
-pub fn port_coulomb_force(q1: f64, q2: f64, r: f64) -> Option<f64> {
+pub fn port_coulomb_force(ke: f64, q1: f64, q2: f64, r: f64) -> Option<f64> {
     pos(r).then(|| {
-        if q1.is_finite() && q2.is_finite() {
-            cr_monomial(&[COULOMB_CONSTANT, q1, q2], &[r, r])
-        } else {
-            COULOMB_CONSTANT * q1 * q2 / (r * r)
-        }
+        if q1.is_finite() && q2.is_finite() { cr_monomial(&[ke, q1, q2], &[r, r]) } else { ke * q1 * q2 / (r * r) }
     })
 }
 
 /// ADR 0002 #32: `born_lande_lattice_energy`, Rust's −k_e·N_A·M·z⁺·z⁻·e·e/r₀·(1 − 1/n) left to right with an unbounded
 /// exponent, the final product rounded once; Rust's checks in Rust's order.
-pub fn port_born_lande(madelung: f64, zc: u32, za: u32, r0: f64, n: f64) -> Option<f64> {
+pub fn port_born_lande(ke: f64, madelung: f64, zc: u32, za: u32, r0: f64, n: f64) -> Option<f64> {
     (pos(r0) && n.is_finite() && n > 1.0 && pos(madelung) && zc != 0 && za != 0).then(|| {
         let e = ux(ELEMENTARY_CHARGE);
-        let u = ux(-COULOMB_CONSTANT).mul(ux(AVOGADRO)).mul(ux(madelung)).mul(ux(f64::from(zc))).mul(ux(f64::from(za)));
+        let u = ux(-ke).mul(ux(AVOGADRO)).mul(ux(madelung)).mul(ux(f64::from(zc))).mul(ux(f64::from(za)));
         let u = u.mul(e).mul(e).div(ux(r0));
         u.mul_f64(ux(1.0).sub(ux(1.0).div(ux(n))))
     })
@@ -1249,20 +1244,37 @@ pub fn width(m: &mut Module, w: f64, mu: f64, d: f64) {
     noted(m, name, &[f(w), f(mu), f(d)], out, port_width(w, mu, d), 32, how);
 }
 
+/// A row of a function of k_e, `port(ke)` the port's formula on the constant `ke`. The port has CODATA 2022's (ADR 0002
+/// #42). Where the formula differs from Rust's on Rust's own constant the note is #32's, elsewhere #42's; either way it
+/// names the port's result.
+fn noted_ke(
+    m: &mut Module,
+    name: &str,
+    ins: &[Tok],
+    oracle: Result<f64, KimiyaError>,
+    port: impl Fn(f64) -> Option<f64>,
+    how: &str,
+) {
+    let formula = matches!((&oracle, port(COULOMB_CONSTANT)), (Ok(v), Some(p)) if !same(*v, p));
+    let (adr, how) = if formula { (32, how) } else { (42, "the value on CODATA 2022's Coulomb constant") };
+    noted(m, name, ins, oracle, port(COULOMB_CONSTANT_2022), adr, how);
+}
+
 pub fn coul(m: &mut Module, q1: f64, q2: f64, r: f64) {
     let ins = [f(q1), f(q2), f(r)];
     let out = coulomb(bb(q1), bb(q2), bb(r));
-    noted(m, "potential::coulomb", &ins, out, port_coulomb(q1, q2, r), 32, "the correctly rounded k_e·q₁·q₂/r");
+    let how = "the correctly rounded k_e·q₁·q₂/r";
+    noted_ke(m, "potential::coulomb", &ins, out, |k| port_coulomb(k, q1, q2, r), how);
     let out = coulomb_force(bb(q1), bb(q2), bb(r));
     let how = "the correctly rounded k_e·q₁·q₂/(r·r)";
-    noted(m, "potential::coulomb_force", &ins, out, port_coulomb_force(q1, q2, r), 32, how);
+    noted_ke(m, "potential::coulomb_force", &ins, out, |k| port_coulomb_force(k, q1, q2, r), how);
 }
 
 pub fn lande(m: &mut Module, madelung: f64, zc: u32, za: u32, r0: f64, n: f64) {
     let out = born_lande_lattice_energy(bb(madelung), bb(zc), bb(za), bb(r0), bb(n));
     let ins = [f(madelung), i(zc), i(za), f(r0), f(n)];
-    let port = port_born_lande(madelung, zc, za, r0, n);
-    noted(m, "inorganic::born_lande_lattice_energy", &ins, out, port, 32, UX_HOW_MUL);
+    let port = |k| port_born_lande(k, madelung, zc, za, r0, n);
+    noted_ke(m, "inorganic::born_lande_lattice_energy", &ins, out, port, UX_HOW_MUL);
 }
 
 pub fn bea(m: &mut Module, z: u32, n: u32, mass: f64) {
@@ -1787,42 +1799,55 @@ pub fn port_zero_conc(c0: f64, k: f64, t: f64) -> f64 {
     ux(c0).sub_f64(p)
 }
 
+/// The formation table a reaction sum reads.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Table {
+    /// Rust's `THERMOCHEM_DATA`.
+    Rust,
+    /// The port's: Rust's with ADR 0002 #43's rows.
+    Port,
+}
+
 /// The thermochem column a reaction sum reads: 0 ΔH_f°, 1 ΔG_f°, 2 S°.
-fn tc_prop(formula: &str, col: u8) -> Option<f64> {
-    lookup_thermochem(formula).map(|d| match col {
-        0 => d.delta_hf_kj,
-        1 => d.delta_gf_kj,
-        _ => d.s_standard_j,
+fn tc_prop(formula: &str, col: u8, table: Table) -> Option<f64> {
+    lookup_thermochem(formula).map(|d| match table {
+        Table::Rust => [d.delta_hf_kj, d.delta_gf_kj, d.s_standard_j][usize::from(col)],
+        Table::Port => port_formation_row(d)[usize::from(col)],
     })
 }
 
 /// Rust's `sum_property` with an unbounded exponent: from +0.0, `total += coeff * prop`, every operation rounded to 53
 /// bits; `None` for an unknown formula (Rust's Err).
-fn sum_property_ux(species: &[(&str, f64)], col: u8) -> Option<Ux> {
+fn sum_property_ux(species: &[(&str, f64)], col: u8, table: Table) -> Option<Ux> {
     let mut total = ux(0.0);
     for &(fo, c) in species {
-        total = total.add(ux(c).mul(ux(tc_prop(fo, col)?)));
+        total = total.add(ux(c).mul(ux(tc_prop(fo, col, table)?)));
     }
     Some(total)
 }
 
-/// ADR 0002 #33: thermochem's reaction sums, the port's J/mol (`col` 0, 1: ADR 0002 #1's Σp − Σr × 1000) or J/(mol·K)
-/// (`col` 2: Σp − Σr) with an unbounded exponent, the final operation rounded once; Rust's value (× 1000) for a
-/// non-finite coefficient; `None` where Rust errs (an unknown formula, the products first).
-pub fn port_reaction(p: &[(&str, f64)], r: &[(&str, f64)], col: u8) -> Option<f64> {
-    if p.iter().chain(r).any(|(fo, _)| tc_prop(fo, col).is_none()) {
+/// Rust's `sum_property` as written, in f64.
+fn sum_property(species: &[(&str, f64)], col: u8, table: Table) -> Option<f64> {
+    let mut total = 0.0;
+    for &(fo, c) in species {
+        total += c * tc_prop(fo, col, table)?;
+    }
+    Some(total)
+}
+
+/// ADR 0002 #33: thermochem's reaction sums over `table`, the port's J/mol (`col` 0, 1: ADR 0002 #1's Σp − Σr × 1000) or
+/// J/(mol·K) (`col` 2: Σp − Σr) with an unbounded exponent, the final operation rounded once; Rust's expression (× 1000)
+/// for a non-finite coefficient; `None` where Rust errs (an unknown formula, the products first).
+pub fn port_reaction(p: &[(&str, f64)], r: &[(&str, f64)], col: u8, table: Table) -> Option<f64> {
+    if p.iter().chain(r).any(|(fo, _)| tc_prop(fo, col, table).is_none()) {
         return None;
     }
     if !p.iter().chain(r).all(|(_, c)| c.is_finite()) {
-        let kj = match col {
-            0 => reaction_enthalpy(p, r),
-            1 => reaction_gibbs_energy(p, r),
-            _ => return reaction_entropy(p, r).ok(),
-        };
-        return kj.ok().map(|v| v * 1000.0);
+        let d = sum_property(p, col, table)? - sum_property(r, col, table)?;
+        return Some(if col == 2 { d } else { d * 1000.0 });
     }
-    let sp = sum_property_ux(p, col)?;
-    let sr = sum_property_ux(r, col)?;
+    let sp = sum_property_ux(p, col, table)?;
+    let sr = sum_property_ux(r, col, table)?;
     Some(if col == 2 { sp.sub_f64(sr) } else { sp.sub(sr).mul_f64(ux(1000.0)) })
 }
 
@@ -1901,24 +1926,39 @@ pub fn zero_conc(m: &mut Module, c0: f64, k: f64, t: f64) {
 }
 
 /// thermochem's three reaction-sum rows of one reaction (`ins` its tokens): reaction_enthalpy and reaction_gibbs_energy
-/// with ADR 0002 #1's note (the oracle's kJ/mol × 1000.0), and #33's after it where the port's value differs; and
-/// reaction_entropy.
+/// with ADR 0002 #1's note (the oracle's kJ/mol × 1000.0), and after it, as for reaction_entropy, a second note where the
+/// port's value differs: #33's where it does on Rust's own table, elsewhere #43's, for the later formation rows.
 pub fn sums(m: &mut Module, ins: &[Tok], p: &[(&str, f64)], r: &[(&str, f64)]) {
-    for (col, name) in [(0_u8, "thermochem::reaction_enthalpy"), (1, "thermochem::reaction_gibbs_energy")] {
-        let oracle = if col == 0 { reaction_enthalpy(bb(p), bb(r)) } else { reaction_gibbs_energy(bb(p), bb(r)) };
-        let oracle = oracle.map(|kj| kj * 1000.0);
-        let port = port_reaction(p, r, col);
+    for (col, name) in [
+        (0_u8, "thermochem::reaction_enthalpy"),
+        (1, "thermochem::reaction_gibbs_energy"),
+        (2, "thermochem::reaction_entropy"),
+    ] {
+        let oracle = match col {
+            0 => reaction_enthalpy(bb(p), bb(r)).map(|kj| kj * 1000.0),
+            1 => reaction_gibbs_energy(bb(p), bb(r)).map(|kj| kj * 1000.0),
+            _ => reaction_entropy(bb(p), bb(r)),
+        };
+        let port = port_reaction(p, r, col, Table::Port);
         assert_eq!(oracle.is_ok(), port.is_some(), "{name}: the port's validation differs from the oracle's: {ins:?}");
-        match (&oracle, port) {
-            (Ok(v), Some(pv)) if !same(*v, pv) => {
-                let extra = format!("{ADR1}] [{}", note(33, UX_HOW_MUL, pv));
-                m.row_noted(name, Class::B, ins, &[f(*v)], &extra);
-            }
-            _ => m.row_noted(name, Class::B, ins, &[res(oracle)], ADR1),
+        let mut notes = if col == 2 { vec![] } else { vec![ADR1.to_string()] };
+        if let (Ok(v), Some(pv)) = (&oracle, port)
+            && !same(*v, pv)
+        {
+            let formula = port_reaction(p, r, col, Table::Rust).is_some_and(|x| !same(*v, x));
+            notes.push(if formula {
+                note(33, if col == 2 { UX_HOW_SUB } else { UX_HOW_MUL }, pv)
+            } else {
+                note(43, "the sum over the later evaluations' formation rows", pv)
+            });
+        }
+        let outs = [res(oracle)];
+        if notes.is_empty() {
+            m.row(name, Class::B, ins, &outs);
+        } else {
+            m.row_noted(name, Class::B, ins, &outs, &notes.join("] ["));
         }
     }
-    let out = reaction_entropy(bb(p), bb(r));
-    noted(m, "thermochem::reaction_entropy", ins, out, port_reaction(p, r, 2), 33, UX_HOW_SUB);
 }
 
 /// thermochem's Shomate rows at T (`ins` the seven fields and T).

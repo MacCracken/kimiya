@@ -2,6 +2,7 @@
 # the Rust test's name). ±1e-300 are bit patterns (the lexer has no exponent notation).
 #
 # 2.0.1: cyrius_201_scratch_pool, the pool of reusable work tables (claim, give back, grow, the bump fallback).
+# 2.1.0: cyrius_210_pool_outlives_the_heap, its buffers across an allocation scope and alloc_reset().
 
 include "tests/ulp.cyr"
 include "src/error.cyr"
@@ -89,7 +90,7 @@ fn _t_cyrius_201_scratch_pool() {
     _km_scratch_give(s1);
     _km_scratch_give(s0);
     assert_eq(_km_scratch_claimed(), 0, "both given back");
-    var u0 = alloc_used();
+    var u0 = alloc_used() + _km_scratch_held();
     var p2, s2 = _km_scratch_take(4000);
     assert(p2 == g && s2 == s0, "the big-enough slot is preferred");
     _km_scratch_give(s2);
@@ -99,7 +100,7 @@ fn _t_cyrius_201_scratch_pool() {
         _km_scratch_give(s3);
         k = k + 1;
     }
-    assert_eq(alloc_used() - u0, 0, "takes within the pool's sizes allocate nothing");
+    assert_eq(alloc_used() + _km_scratch_held() - u0, 0, "takes within the pool's sizes allocate nothing");
     var held: i64[8];
     k = 0;
     while (k < _KM_SCR_SLOTS) {
@@ -108,8 +109,14 @@ fn _t_cyrius_201_scratch_pool() {
         k = k + 1;
     }
     assert_eq(_km_scratch_claimed(), _KM_SCR_SLOTS, "every slot claimed");
+    u0 = alloc_used();
+    var h0 = _km_scratch_held();
     var p5, s5 = _km_scratch_take(64);
-    assert(p5 != 0 && s5 == 0 - 1, "then a bump block, slot -1");
+    assert(p5 != 0 && s5 == 0 - 1 && alloc_used() - u0 == 64, "then a bump block, slot -1");
+    store64(p5 + 56, 0x9ABC);
+    var g5 = _km_scratch_grow(s5, p5, 200, 64);
+    assert(g5 != 0 && g5 != p5 && load64(g5 + 56) == 0x9ABC && alloc_used() - u0 == 264, "which grows as one");
+    assert_eq(_km_scratch_held(), h0, "outside the pool");
     _km_scratch_give(s5);
     k = 0;
     while (k < _KM_SCR_SLOTS) {
@@ -124,6 +131,85 @@ fn _t_cyrius_201_scratch_pool() {
     var cap1 = load64(&_km_scr_cap + 8 * s7);
     assert(s7 == s0 && cap1 == 2 * cap0, "growth past the request: twice the slot's size");
     _km_scratch_give(s7);
+    var p8, s8 = _km_scratch_take(ALLOC_MAX + 8);
+    assert(p8 == 0 && s8 == 0 - 1, "past alloc()'s limit of 2 GiB: (0, -1)");
+    assert_eq(_km_scratch_claimed(), 0, "and no slot kept");
+}
+
+# The number of the n words at blk that are not w.
+fn _t_changed(blk, n, w): i64 {
+    var bad = 0;
+    var k = 0;
+    while (k < n) {
+        if (load64(blk + 8 * k) != w) { bad = bad + 1; }
+        k = k + 1;
+    }
+    return bad;
+}
+
+# Writes w to the n words at blk.
+fn _t_fill(blk, n, w): i64 {
+    var k = 0;
+    while (k < n) {
+        store64(blk + 8 * k, w);
+        k = k + 1;
+    }
+    return 0;
+}
+
+# 2.1.0: a slot keeps its buffer between calls, so the buffer must not be alloc()'s, whose memory the program takes back
+# with alloc_reset() and, for what a scope served, by resetting the scope's allocator. The first take, or the growth,
+# happens inside the scope or before the reset; then the program fills the memory it got back; the next take may change
+# none of it. An outgrown buffer goes back to the freelist allocator.
+fn _t_cyrius_210_pool_outlives_the_heap() {
+    test_group("cyrius_210_pool_outlives_the_heap");
+    var words = 0x4141414141414141;
+    var pass = 0;
+    while (pass < 4) {
+        # pass 0: the first take in a scope, 1: a growth in a scope, 2 and 3: the same before alloc_reset().
+        var i = 0;
+        while (i < _KM_SCR_SLOTS) {           # the pool of a program that has called nothing yet
+            _km_scr_ptr[i] = 0;
+            _km_scr_cap[i] = 0;
+            i = i + 1;
+        }
+        if (pass == 1 || pass == 3) {
+            var pw, sw = _km_scratch_take(1000);
+            _km_scratch_give(sw);
+        }
+        var al = arena_allocator(65536);
+        if (pass < 2) { assert_eq(alloc_push(al), 0, "the scope opens"); }
+        var u0 = alloc_used() + alloc_scope_used();
+        var p1, s1 = _km_scratch_take(6000);
+        assert(p1 != 0 && s1 == 0 && _km_scratch_held() == 6000, "a pool buffer of 6,000 bytes");
+        assert_eq(alloc_used() + alloc_scope_used(), u0, "neither the heap nor the scope served it");
+        _km_scratch_give(s1);
+        var own = 0;
+        if (pass < 2) {
+            assert_eq(alloc_pop(), 0, "the scope closes");
+            reset_via(al);
+            own = alloc_via(al, 60000);
+        } else {
+            alloc_reset();
+            own = alloc(1048576);
+        }
+        var n = 7500;
+        if (pass >= 2) { n = 131072; }
+        _t_fill(own, n, words);
+        var p2, s2 = _km_scratch_take(6000);
+        assert(p2 == p1 && s2 == 0, "the slot's buffer again");
+        _t_fill(p2, 750, 0);
+        _km_scratch_give(s2);
+        assert_eq(_t_changed(own, n, words), 0, "the program's memory unchanged");
+        pass = pass + 1;
+    }
+    var old = _km_scr_ptr[0];
+    var p3, s3 = _km_scratch_take(20000);
+    assert(s3 == 0 && p3 != old, "the slot outgrows its buffer");
+    _km_scratch_give(s3);
+    var q = fl_alloc(6000);
+    assert(q == old, "which the freelist allocator hands out again");
+    fl_free(q);
 }
 
 # Runs every test group; returns the failure count from assert_summary().
@@ -133,6 +219,7 @@ fn main() {
     _t_finite_rejects_nan_inf();
     _t_guard_edges();
     _t_cyrius_201_scratch_pool();
+    _t_cyrius_210_pool_outlives_the_heap();
     return assert_summary();
 }
 

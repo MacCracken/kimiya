@@ -1,10 +1,10 @@
 # sens_functions.cyr — the test functions of the M5b compute_gradient golden rows and tests, as the port's callbacks:
-# f(ctx, tape, v, n) builds the function on hisab 3.4.1's reverse-mode tape from the n parameter nodes whose indices
+# f(ctx, tape, v, n) builds the function on hisab 3.6.0's reverse-mode tape from the n parameter nodes whose indices
 # are at v, with its constants at ctx (f64), and returns the output node. Included by tests/parity.tcyr,
 # tests/sensitivity.tcyr and tests/numerics.bcyr.
 #
 # scripts/oracle/src/m_sensitivity.rs (`build`) defines each function on hisab 1.4.0's tape; this file records the same
-# operations in the same order (hisab 3.4.1's `ad_*`: `tape.powf(q, n)` is ad_pow, `tape.constant(c)` ad_const), and
+# operations in the same order (hisab 3.6.0's `ad_*`: `tape.powf(q, n)` is ad_pow, `tape.constant(c)` ad_const), and
 # validate.py has a third copy on its replica of 1.4.0's tape. The formulas are in scripts/oracle/README.md.
 
 # Parameter node k.

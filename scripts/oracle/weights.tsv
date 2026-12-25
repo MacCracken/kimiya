@@ -1,0 +1,109 @@
+# kimiya — the standard atomic weights behind element::ELEMENTS' atomic_mass (ADR 0002 #41, extended in 2.1.0): source
+# data from the two CIAAW pages below. scripts/oracle/src/t_element.rs writes src/element_data.cyr's
+# KM_ELEMENT_ATOMIC_MASS with it, scripts/oracle/validate.py re-checks it independently, and
+# scripts/oracle/weight_sources.py re-verifies it against fresh downloads of the pages (scripts/oracle/README.md).
+# Retrieved 2026-12-24. Edit only to follow the source; then regenerate.
+#
+# "Standard Atomic Weights 2024", the full values and the intervals.
+#   https://www.ciaaw.org/atomic-weights.htm
+#   sha256 b48282594b1fb01eee3cbc9d469ce5e3483b628157ea1b09ede33e3476895cf2
+# "Abridged Standard Atomic Weights", one value with its uncertainty for each.
+#   https://www.ciaaw.org/abridged-atomic-weights.htm
+#   sha256 f9e9554471749c55a624aec55151922470a7f4104c62811eb194fed9731b907d
+#   T. Prohaska et al., "Standard atomic weights of the elements 2021 (IUPAC Technical Report)", Pure Appl. Chem. 94(5),
+#   573-600 (2022), doi:10.1515/pac-2019-0603; Gd, Lu and Zr as revised in 2024.
+# The other 34 elements have no standard atomic weight there ("—"): the table keeps kimiya 1.2.0's mass numbers.
+#
+# Records, tab-separated, in Z order; a `#` line is a comment.
+# - standard: Z, symbol, the port's value, the standard atomic weight as printed (its digit groups, and the uncertainty
+#   of the last digits in parentheses), the abridged one as printed. The port's value is the printed one's digits.
+# - interval: Z, symbol, the port's value, the interval as printed, the abridged value as printed. The port's value is
+#   the abridged one, but for two: kimiya 1.2.0's 35.453 (Cl) and 39.948 (Ar), the CIAAW's standard values before the
+#   intervals, are closer to common materials. The CIAAW gives 35.450 to 35.455 for environmental chloride
+#   (https://www.ciaaw.org/chlorine.htm, sha256 a36f0c94be335176d108bc0f6db76d83728e592bf643ab9ce562c1d216078aa1), whose
+#   isotopes average 35.4529 in isotopes.tsv, and argon of air is 39.9478 by TICE 2009's abundances (isotopes.tsv names
+#   it). The abridged 35.45 and 39.95 are 83 and 55 parts per million from those, the values kept 2 and 5.
+interval	1	H	1.008	[1.007 84, 1.008 11]	1.0080 ± 0.0002
+standard	2	He	4.002602	4.002 602(2)	4.0026 ± 0.0001
+interval	3	Li	6.94	[6.938, 6.997]	6.94 ± 0.06
+standard	4	Be	9.0121831	9.012 1831(5)	9.0122 ± 0.0001
+interval	5	B	10.81	[10.806, 10.821]	10.81 ± 0.02
+interval	6	C	12.011	[12.0096, 12.0116]	12.011 ± 0.002
+interval	7	N	14.007	[14.006 43, 14.007 28]	14.007 ± 0.001
+interval	8	O	15.999	[15.999 03, 15.999 77]	15.999 ± 0.001
+standard	9	F	18.998403162	18.998 403 162(5)	18.998 ± 0.001
+standard	10	Ne	20.1797	20.1797(6)	20.180 ± 0.001
+standard	11	Na	22.98976928	22.989 769 28(2)	22.990 ± 0.001
+interval	12	Mg	24.305	[24.304, 24.307]	24.305 ± 0.002
+standard	13	Al	26.9815384	26.981 5384(3)	26.982 ± 0.001
+interval	14	Si	28.085	[28.084, 28.086]	28.085 ± 0.001
+standard	15	P	30.973761998	30.973 761 998(5)	30.974 ± 0.001
+interval	16	S	32.06	[32.059, 32.076]	32.06 ± 0.02
+interval	17	Cl	35.453	[35.446, 35.457]	35.45 ± 0.01
+interval	18	Ar	39.948	[39.792, 39.963]	39.95 ± 0.16
+standard	19	K	39.0983	39.0983(1)	39.098 ± 0.001
+standard	20	Ca	40.078	40.078(4)	40.078 ± 0.004
+standard	21	Sc	44.955907	44.955 907(4)	44.956 ± 0.001
+standard	22	Ti	47.867	47.867(1)	47.867 ± 0.001
+standard	23	V	50.9415	50.9415(1)	50.942 ± 0.001
+standard	24	Cr	51.9961	51.9961(6)	51.996 ± 0.001
+standard	25	Mn	54.938043	54.938 043(2)	54.938 ± 0.001
+standard	26	Fe	55.845	55.845(2)	55.845 ± 0.002
+standard	27	Co	58.933194	58.933 194(3)	58.933 ± 0.001
+standard	28	Ni	58.6934	58.6934(4)	58.693 ± 0.001
+standard	29	Cu	63.546	63.546(3)	63.546 ± 0.003
+standard	30	Zn	65.38	65.38(2)	65.38 ± 0.02
+standard	31	Ga	69.723	69.723(1)	69.723 ± 0.001
+standard	32	Ge	72.630	72.630(8)	72.630 ± 0.008
+standard	33	As	74.921595	74.921 595(6)	74.922 ± 0.001
+standard	34	Se	78.971	78.971(8)	78.971 ± 0.008
+interval	35	Br	79.904	[79.901, 79.907]	79.904 ± 0.003
+standard	36	Kr	83.798	83.798(2)	83.798 ± 0.002
+standard	37	Rb	85.4678	85.4678(3)	85.468 ± 0.001
+standard	38	Sr	87.62	87.62(1)	87.62 ± 0.01
+standard	39	Y	88.905838	88.905 838(2)	88.906 ± 0.001
+standard	40	Zr	91.222	91.222(3)	91.222 ± 0.003
+standard	41	Nb	92.90637	92.906 37(1)	92.906 ± 0.001
+standard	42	Mo	95.95	95.95(1)	95.95 ± 0.01
+standard	44	Ru	101.07	101.07(2)	101.07 ± 0.02
+standard	45	Rh	102.90549	102.905 49(2)	102.91 ± 0.01
+standard	46	Pd	106.42	106.42(1)	106.42 ± 0.01
+standard	47	Ag	107.8682	107.8682(2)	107.87 ± 0.01
+standard	48	Cd	112.414	112.414(4)	112.41 ± 0.01
+standard	49	In	114.818	114.818(1)	114.82 ± 0.01
+standard	50	Sn	118.710	118.710(7)	118.71 ± 0.01
+standard	51	Sb	121.760	121.760(1)	121.76 ± 0.01
+standard	52	Te	127.60	127.60(3)	127.60 ± 0.03
+standard	53	I	126.90447	126.904 47(3)	126.90 ± 0.01
+standard	54	Xe	131.293	131.293(6)	131.29 ± 0.01
+standard	55	Cs	132.90545196	132.905 451 96(6)	132.91 ± 0.01
+standard	56	Ba	137.327	137.327(7)	137.33 ± 0.01
+standard	57	La	138.90547	138.905 47(7)	138.91 ± 0.01
+standard	58	Ce	140.116	140.116(1)	140.12 ± 0.01
+standard	59	Pr	140.90766	140.907 66(1)	140.91 ± 0.01
+standard	60	Nd	144.242	144.242(3)	144.24 ± 0.01
+standard	62	Sm	150.36	150.36(2)	150.36 ± 0.02
+standard	63	Eu	151.964	151.964(1)	151.96 ± 0.01
+standard	64	Gd	157.249	157.249(2)	157.25 ± 0.01
+standard	65	Tb	158.925354	158.925 354(7)	158.93 ± 0.01
+standard	66	Dy	162.500	162.500(1)	162.50 ± 0.01
+standard	67	Ho	164.930329	164.930 329(5)	164.93 ± 0.01
+standard	68	Er	167.259	167.259(3)	167.26 ± 0.01
+standard	69	Tm	168.934219	168.934 219(5)	168.93 ± 0.01
+standard	70	Yb	173.045	173.045(10)	173.05 ± 0.02
+standard	71	Lu	174.96669	174.966 69(5)	174.97 ± 0.01
+standard	72	Hf	178.486	178.486(6)	178.49 ± 0.01
+standard	73	Ta	180.94788	180.947 88(2)	180.95 ± 0.01
+standard	74	W	183.84	183.84(1)	183.84 ± 0.01
+standard	75	Re	186.207	186.207(1)	186.21 ± 0.01
+standard	76	Os	190.23	190.23(3)	190.23 ± 0.03
+standard	77	Ir	192.217	192.217(2)	192.22 ± 0.01
+standard	78	Pt	195.084	195.084(9)	195.08 ± 0.02
+standard	79	Au	196.966570	196.966 570(4)	196.97 ± 0.01
+standard	80	Hg	200.592	200.592(3)	200.59 ± 0.01
+interval	81	Tl	204.38	[204.382, 204.385]	204.38 ± 0.01
+interval	82	Pb	207.2	[206.14, 207.94]	207.2 ± 1.1
+standard	83	Bi	208.98040	208.980 40(1)	208.98 ± 0.01
+standard	90	Th	232.0377	232.0377(4)	232.04 ± 0.01
+standard	91	Pa	231.03588	231.035 88(1)	231.04 ± 0.01
+standard	92	U	238.02891	238.028 91(3)	238.03 ± 0.01

@@ -6,8 +6,8 @@
 # Element rows are indexed by Z − 1: a handle (src/element.cyr) is row + 1, which is Z.
 # Property rows are in Rust's order; a property handle is row + 1. KmElementCategory
 # follows the Rust declaration order and is append-only. f64 cells are the oracle's
-# values as round-trip decimals, but for the atomic weights of He and Be, which are the
-# CIAAW's (ADR 0002 #41); tests/golden/element.tsv pins every cell.
+# values as round-trip decimals, but for the atomic weights, which are the CIAAW's, from
+# scripts/oracle/weights.tsv (ADR 0002 #41); tests/golden/element.tsv pins every cell.
 
 # Category of an element in the periodic table.
 enum KmElementCategory {
@@ -654,104 +654,105 @@ var _KM_ELEMENT_NAME_BYTES: u8[1039] = {
     79, 103, 97, 110, 101, 115, 115, 111, 110, 0,  # Oganesson
 };
 
-# Standard atomic weight in g/mol (IUPAC/CIAAW abridged or conventional
-# value).
-# For elements without stable isotopes, the mass number of a long-lived
-# isotope is used instead.
+# Atomic weight in g/mol (ADR 0002 #41): the CIAAW's standard atomic weight with all its digits for the 70
+# elements that have a single one, and its abridged value for the 14 whose standard weight is an interval, but for
+# Cl and Ar, which keep Rust's 35.453 and 39.948: closer to common chloride (35.4529) and to argon of air
+# (39.9478) than the abridged 35.45 and 39.95. For the 34 elements without a standard atomic weight, the mass
+# number of a long-lived isotope.
 # Indexed by Z − 1; mirrors `Element::atomic_mass`.
 var KM_ELEMENT_ATOMIC_MASS: f64[118] = {
-    1.008,  # H
-    4.0026,  # He: the CIAAW's abridged value, where Rust has 4.003 (ADR 0002 #41).
+    1.008,  # H: the abridged value of [1.007 84, 1.008 11].
+    4.002602,  # He: 4.002 602(2); Rust has 4.003 (ADR 0002 #41).
     6.94,  # Li: IUPAC conventional value (interval [6.938, 6.997]).
-    9.0122,  # Be: the CIAAW's abridged value, where Rust has 9.012 (ADR 0002 #41).
-    10.81,  # B
-    12.011,  # C
-    14.007,  # N
-    15.999,  # O
-    18.998,  # F
-    20.18,  # Ne
-    22.99,  # Na
-    24.305,  # Mg
-    26.982,  # Al
+    9.0121831,  # Be: 9.012 1831(5); Rust has 9.012 (ADR 0002 #41).
+    10.81,  # B: the abridged value of [10.806, 10.821].
+    12.011,  # C: the abridged value of [12.0096, 12.0116].
+    14.007,  # N: the abridged value of [14.006 43, 14.007 28].
+    15.999,  # O: the abridged value of [15.999 03, 15.999 77].
+    18.998403162,  # F: 18.998 403 162(5); Rust has 18.998 (ADR 0002 #41).
+    20.1797,  # Ne: 20.1797(6); Rust has 20.18 (ADR 0002 #41).
+    22.98976928,  # Na: 22.989 769 28(2); Rust has 22.99 (ADR 0002 #41).
+    24.305,  # Mg: the abridged value of [24.304, 24.307].
+    26.9815384,  # Al: 26.981 5384(3); Rust has 26.982 (ADR 0002 #41).
     28.085,  # Si: IUPAC conventional value (interval [28.084, 28.086]).
-    30.974,  # P
+    30.973761998,  # P: 30.973 761 998(5); Rust has 30.974 (ADR 0002 #41).
     32.06,  # S: IUPAC conventional value (interval [32.059, 32.076]).
-    35.453,  # Cl
-    39.948,  # Ar
-    39.098,  # K
+    35.453,  # Cl: the standard value before the interval [35.446, 35.457] (ADR 0002 #41).
+    39.948,  # Ar: the standard value before the interval [39.792, 39.963] (ADR 0002 #41).
+    39.0983,  # K: 39.0983(1); Rust has 39.098 (ADR 0002 #41).
     40.078,  # Ca
-    44.956,  # Sc
+    44.955907,  # Sc: 44.955 907(4); Rust has 44.956 (ADR 0002 #41).
     47.867,  # Ti
-    50.942,  # V
-    51.996,  # Cr
-    54.938,  # Mn
+    50.9415,  # V: 50.9415(1); Rust has 50.942 (ADR 0002 #41).
+    51.9961,  # Cr: 51.9961(6); Rust has 51.996 (ADR 0002 #41).
+    54.938043,  # Mn: 54.938 043(2); Rust has 54.938 (ADR 0002 #41).
     55.845,  # Fe
-    58.933,  # Co
-    58.693,  # Ni
+    58.933194,  # Co: 58.933 194(3); Rust has 58.933 (ADR 0002 #41).
+    58.6934,  # Ni: 58.6934(4); Rust has 58.693 (ADR 0002 #41).
     63.546,  # Cu
     65.38,  # Zn
     69.723,  # Ga
     72.63,  # Ge
-    74.922,  # As
+    74.921595,  # As: 74.921 595(6); Rust has 74.922 (ADR 0002 #41).
     78.971,  # Se
-    79.904,  # Br
+    79.904,  # Br: the abridged value of [79.901, 79.907].
     83.798,  # Kr
-    85.468,  # Rb
+    85.4678,  # Rb: 85.4678(3); Rust has 85.468 (ADR 0002 #41).
     87.62,  # Sr
-    88.906,  # Y
+    88.905838,  # Y: 88.905 838(2); Rust has 88.906 (ADR 0002 #41).
     91.222,  # Zr: CIAAW 2024 revision: 91.222(3).
-    92.906,  # Nb
+    92.90637,  # Nb: 92.906 37(1); Rust has 92.906 (ADR 0002 #41).
     95.95,  # Mo
     97.0,  # Tc
     101.07,  # Ru
-    102.906,  # Rh
+    102.90549,  # Rh: 102.905 49(2); Rust has 102.906 (ADR 0002 #41).
     106.42,  # Pd
-    107.868,  # Ag
+    107.8682,  # Ag: 107.8682(2); Rust has 107.868 (ADR 0002 #41).
     112.414,  # Cd
     114.818,  # In
     118.71,  # Sn
     121.76,  # Sb
     127.6,  # Te
-    126.904,  # I
+    126.90447,  # I: 126.904 47(3); Rust has 126.904 (ADR 0002 #41).
     131.293,  # Xe
-    132.905,  # Cs
+    132.90545196,  # Cs: 132.905 451 96(6); Rust has 132.905 (ADR 0002 #41).
     137.327,  # Ba
-    138.905,  # La
+    138.90547,  # La: 138.905 47(7); Rust has 138.905 (ADR 0002 #41).
     140.116,  # Ce
-    140.908,  # Pr
+    140.90766,  # Pr: 140.907 66(1); Rust has 140.908 (ADR 0002 #41).
     144.242,  # Nd
     145.0,  # Pm
     150.36,  # Sm
     151.964,  # Eu
-    157.25,  # Gd
-    158.925,  # Tb
+    157.249,  # Gd: 157.249(2); Rust has 157.25 (ADR 0002 #41).
+    158.925354,  # Tb: 158.925 354(7); Rust has 158.925 (ADR 0002 #41).
     162.5,  # Dy
-    164.93,  # Ho
+    164.930329,  # Ho: 164.930 329(5); Rust has 164.93 (ADR 0002 #41).
     167.259,  # Er
-    168.934,  # Tm
+    168.934219,  # Tm: 168.934 219(5); Rust has 168.934 (ADR 0002 #41).
     173.045,  # Yb
-    174.967,  # Lu
+    174.96669,  # Lu: 174.966 69(5); Rust has 174.967 (ADR 0002 #41).
     178.486,  # Hf
-    180.948,  # Ta
+    180.94788,  # Ta: 180.947 88(2); Rust has 180.948 (ADR 0002 #41).
     183.84,  # W
     186.207,  # Re
     190.23,  # Os
     192.217,  # Ir
     195.084,  # Pt
-    196.967,  # Au
+    196.96657,  # Au: 196.966 570(4); Rust has 196.967 (ADR 0002 #41).
     200.592,  # Hg
-    204.38,  # Tl
-    207.2,  # Pb
-    208.98,  # Bi
+    204.38,  # Tl: the abridged value of [204.382, 204.385].
+    207.2,  # Pb: the abridged value of [206.14, 207.94].
+    208.9804,  # Bi: 208.980 40(1); Rust has 208.98 (ADR 0002 #41).
     209.0,  # Po
     210.0,  # At
     222.0,  # Rn
     223.0,  # Fr
     226.0,  # Ra
     227.0,  # Ac
-    232.038,  # Th
-    231.036,  # Pa
-    238.029,  # U
+    232.0377,  # Th: 232.0377(4); Rust has 232.038 (ADR 0002 #41).
+    231.03588,  # Pa: 231.035 88(1); Rust has 231.036 (ADR 0002 #41).
+    238.02891,  # U: 238.028 91(3); Rust has 238.029 (ADR 0002 #41).
     237.0,  # Np
     244.0,  # Pu
     243.0,  # Am

@@ -6,6 +6,9 @@
 > **Note (2026-11-09, M3c-3).** The port no longer calls `ganita_f64_pow`: powf is the correctly rounded `_km_cr_pow`
 > (ADR 0006), which gives `pow(-1, DBL_MAX) = 1`, so this row is a plain ok and its accepted entry in `tests/parity.tcyr`
 > is gone. The ADR stays as the record of ganita's defect; the shadow line `f64::powf ~ ganita_f64_pow` still shows it.
+>
+> **Note (2026-12-24, 2.1.0).** The defect is gone from ganita: 1.5.1, in the cyrius 6.7.24 stdlib, returns 1 here, and the
+> shadow line shows 1,597 of the 1,750 rows equal and 153 one ulp off.
 
 ## Context
 

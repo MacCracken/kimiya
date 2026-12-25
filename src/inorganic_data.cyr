@@ -220,12 +220,12 @@ const KM_BORN_EXP_XE = 12.0;
 
 # Common Shannon (1976) effective ionic radii in pm, one entry per ion.
 #
-# All entries are 6-coordinate except Sn²⁺, which Shannon lists only for
-# coordination number 8 — check [`IonicRadius::coordination`]. The Fe²⁺,
+# All entries are 6-coordinate and Shannon's, but for the last row, Sn²⁺ at coordination
+# number 8 — check [`IonicRadius::coordination`]. Shannon (1976) has no radius of Sn²⁺: "it
+# is not meaningful to define an ionic radius" for it (p. 758), and he withdraws the value
+# that Shannon & Prewitt (1969) had derived from Sn₂M₂O₇ pyrochlores. The 122 pm are kept
+# from Rust 1.2.0, without a source of their own. The Fe²⁺,
 # Fe³⁺, Mn²⁺ and Co²⁺ values are the high-spin radii.
-#
-# Notes on rows, from the Rust literal:
-# - row 29, Sn+2, coordination: Shannon (1976) lists Sn²⁺ only at CN 8.
 # Rust: kimiya::inorganic::IONIC_RADII (its length).
 const KM_IONIC_RADII_COUNT = 30;
 

@@ -21,6 +21,7 @@
 #
 # 2.0.1: cyrius_201_find_peaks_overlap (an `out` inside `data` is refused, after Rust's Ok(0) cases; in place works) and
 # cyrius_201_no_growth (isotope_pattern's and fft_spectrum's tables from the work-table pool).
+# 2.1.0: cyrius_210_tables_outlive_a_scope (the same tables across an allocation scope).
 
 include "tests/ulp.cyr"
 include "src/error.cyr"
@@ -600,6 +601,7 @@ fn _t_diatomic_moment_of_inertia_basic() {
 
 var _t_ch4: i64[4] = { 6, 1, 1, 4 };
 var _t_cl2: i64[2] = { 17, 2 };
+var _t_cf4: i64[4] = { 6, 1, 9, 4 };
 var _t_h88: i64[2] = { 1, 88 };
 var _t_c168: i64[2] = { 6, 168 };
 var _t_big: i64[10] = { 6, 1000, 1, 2000, 8, 500, 16, 50, 35, 20 };
@@ -651,6 +653,17 @@ fn _t_isotope_pattern_chlorine_doublet() {
         assert(near(pi_(out, k), _t_ei[k], 0.0001) == 1, "intensity");
         k = k + 1;
     }
+}
+
+# Cyrius-only (ADR 0002 #41): fluorine has one natural isotope and no row in the isotope table, so it enters a pattern
+# by its atomic weight, which is its isotope's mass to 7·10⁻¹¹ u: CF₄'s base peak is 12 + 4 · 18.998403162 =
+# 87.993612648 u (AME2020's masses give 87.99361264828; a weight of 18.998 gives 87.992).
+fn _t_isotope_pattern_cf4_exact_mass() {
+    test_group("isotope_pattern_cf4_exact_mass");
+    var out = alloc(16 * 64);
+    var t, n = pattern_of(&_t_cf4, 2, out, 64);
+    assert(is_ok(t) == 1 && n == 2, "M and M+1");
+    assert(near(pm(out, 0), 87.99361264828, 0.000000001) == 1, "base peak at 87.993612648 u");
 }
 
 fn _t_isotope_pattern_empty_is_error() {
@@ -1933,7 +1946,7 @@ fn _t_cyrius_201_no_growth() {
     var u0 = 0;
     var np0 = 0;
     while (round < 4) {
-        if (round == 1) { u0 = alloc_used(); }
+        if (round == 1) { u0 = alloc_used() + _km_scratch_held(); }
         var t1, v1 = isotope_pattern(&br, 1, io, 512);
         var t2, v2 = isotope_pattern(&br, 1, io, 3);
         var t3, v3 = fft_spectrum(sig, n, spec, n / 2 + 1);
@@ -1945,7 +1958,70 @@ fn _t_cyrius_201_no_growth() {
         assert(_km_scratch_claimed() == 0, "every slot given back");
         round = round + 1;
     }
-    assert_eq(alloc_used() - u0, 0, "three more rounds allocate nothing");
+    assert_eq(alloc_used() + _km_scratch_held() - u0, 0, "three more rounds allocate nothing");
+}
+
+# 2.1.0: the work tables outlive an allocation scope. Through 2.0.3 the pool kept a table that a scope's allocator had
+# served, and after that allocator's reset the next call wrote its table over the program's memory (512 of these 7,500
+# words for fft_spectrum, 722 for isotope_pattern). Every other caller of the pool takes its tables the same way
+# (tests/validate.tcyr tests the pool itself).
+fn _t_cyrius_210_tables_outlive_a_scope() {
+    test_group("cyrius_210_tables_outlive_a_scope");
+    var sig = buf(256);
+    var br: i64[2];
+    br[0] = 35;
+    br[1] = 280;
+    var k = 0;
+    while (k < 256) {
+        var x: f64 = f64_from(k % 7);
+        put(sig, k, x);
+        k = k + 1;
+    }
+    var first = buf(512);
+    var again = buf(512);
+    var which = 0;
+    while (which < 2) {
+        k = 0;
+        while (k < _KM_SCR_SLOTS) {           # the pool of a program that has called nothing yet
+            _km_scr_ptr[k] = 0;
+            _km_scr_cap[k] = 0;
+            k = k + 1;
+        }
+        var al = arena_allocator(65536);
+        assert_eq(alloc_push(al), 0, "the scope opens");
+        var n1 = _t_scope_call(which, sig, &br, first);
+        assert(_km_scratch_held() > 0, "a table from the pool");
+        assert_eq(alloc_pop(), 0, "the scope closes");
+        reset_via(al);
+        var own = alloc_via(al, 60000);
+        k = 0;
+        while (k < 7500) {
+            store64(own + 8 * k, 0x4141414141414141);
+            k = k + 1;
+        }
+        var n2 = _t_scope_call(which, sig, &br, again);
+        var bad = 0;
+        k = 0;
+        while (k < 7500) {
+            if (load64(own + 8 * k) != 0x4141414141414141) { bad = bad + 1; }
+            k = k + 1;
+        }
+        assert_eq(bad, 0, "the program's memory unchanged");
+        assert(n1 > 100 && n2 == n1 && memeq(first, again, 8 * n1) == 1, "and the same result");
+        which = which + 1;
+    }
+}
+
+# The count of words that fft_spectrum (which = 0) or isotope_pattern (1) writes to out, room for 512; 0 on an Err.
+fn _t_scope_call(which, sig, br, out): i64 {
+    if (which == 0) {
+        var t, v = fft_spectrum(sig, 256, out, 256);
+        if (is_ok(t) != 1) { return 0; }
+        return v;
+    }
+    var ti, vi = isotope_pattern(br, 1, out, 256);
+    if (is_ok(ti) != 1) { return 0; }
+    return 2 * vi;
 }
 
 # Runs every test group; returns the failure count from assert_summary().
@@ -1998,6 +2074,7 @@ fn main(): i64 {
     _t_isotope_pattern_ch4();
     _t_hydrogen_abundances_iupac_2009();
     _t_isotope_pattern_chlorine_doublet();
+    _t_isotope_pattern_cf4_exact_mass();
     _t_isotope_pattern_empty_is_error();
     _t_isotope_pattern_large_molecules_do_not_panic();
     _t_isotope_pattern_c168_matches_binomial();
@@ -2029,6 +2106,7 @@ fn main(): i64 {
     _t_cyrius_adr37_find_peaks();
     _t_cyrius_201_find_peaks_overlap();
     _t_cyrius_201_no_growth();
+    _t_cyrius_210_tables_outlive_a_scope();
     return assert_summary();
 }
 

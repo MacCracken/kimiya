@@ -5,7 +5,8 @@
 #
 # Each value is the shortest decimal that round-trips to the oracle's f64, written out
 # positionally: the Cyrius lexer has no exponent notation, and decimal literals are
-# correctly rounded (6.6.10+). tests/golden/constants.tsv pins every bit.
+# correctly rounded (6.6.10+). One is not the oracle's: the Coulomb constant (ADR 0002
+# #42). tests/golden/constants.tsv pins every bit.
 #
 # Module data constants are generated with their module's data, not here: K_b/K_f in
 # src/phase_data.cyr and STP in src/gas_data.cyr (M2a); Madelung and Born exponents in
@@ -57,9 +58,10 @@ const KM_NEUTRON_MASS_U = 1.00866491595;
 # Rust: kimiya::nuclear::HYDROGEN_ATOM_MASS_U
 const KM_HYDROGEN_ATOM_MASS_U = 1.007825031898;
 
-# Coulomb constant k_e = 1/(4πε₀) (N·m²/C²), CODATA 2018.
+# Coulomb constant k_e = 1/(4πε₀) (N·m²/C²), 8.987 551 7862(14) × 10⁹, from CODATA 2022's
+# ε₀ = 8.854 187 8188(14) × 10⁻¹² F/m. Rust has CODATA 2018's 8987551792.3 (ADR 0002 #42).
 # Rust: kimiya::potential::COULOMB_CONSTANT
-const KM_COULOMB_CONSTANT = 8987551792.3;
+const KM_COULOMB_CONSTANT = 8987551786.2;
 
 # Ion product of water at 25 °C: Kw = \[H⁺\]·\[OH⁻\] = 1.0 × 10⁻¹⁴ (mol/L)².
 #

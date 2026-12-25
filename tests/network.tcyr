@@ -250,7 +250,7 @@ fn _t_cyrius_csr_threshold() {
     var c0: f64 = load64(csr_values(csr));
     assert(load64(rp + 8) == 0 && load64(rp + 16) == 1 && load64(rp + 40) == 2, "row offsets 0, 0, 1, 1, 1, 2");
     assert(load64(ci) == 0 && c0 == up, "row 1's entry");
-    # hisab 3.4.1's own conversion keeps every nonzero entry: the reason for the transcription.
+    # hisab 3.6.0's own conversion keeps every nonzero entry: the reason for the transcription.
     var dm = ganita_mat_new(5, 1);
     ganita_mat_set(dm, 0, 0, eps);
     ganita_mat_set(dm, 2, 0, nan());
@@ -259,7 +259,7 @@ fn _t_cyrius_csr_threshold() {
 }
 
 # The transcribed rank: hisab 1.4.0's Jacobi does not converge on Chapman's ozone cycle (Rust's ComputationError, which
-# hisab 3.4.1's SVD would answer), the 10⁻¹⁰ threshold is strict, a wide matrix is its transpose, a single column's
+# hisab 3.6.0's SVD would answer), the 10⁻¹⁰ threshold is strict, a wide matrix is its transpose, a single column's
 # non-finite norm counts as Rust's does, and an empty matrix is an Err.
 fn _t_cyrius_rank_transcription() {
     test_group("cyrius_rank_transcription");
@@ -356,10 +356,10 @@ fn _t_cyrius_201_no_growth() {
     var t0, c0 = sparse_stoichiometric_matrix(5, rx, 60);
     var round = 0;
     while (round < 3) {
-        var u0 = alloc_used();
+        var u0 = alloc_used() + _km_scratch_held();
         var t, c = sparse_stoichiometric_matrix(5, rx, 60);
         assert(is_ok(t) == 1 && csr_nnz(c) == 120, "Ok, 120 entries");
-        assert_eq(alloc_used() - u0, csr_bytes, "a call allocates the returned CSR only");
+        assert_eq(alloc_used() + _km_scratch_held() - u0, csr_bytes, "a call allocates the returned CSR only");
         assert(_km_scratch_claimed() == 0, "every slot given back");
         round = round + 1;
     }

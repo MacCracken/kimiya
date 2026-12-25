@@ -34,6 +34,15 @@ use std::path::Path;
 /// The `IonicRadius` fields, in declaration order.
 const FIELDS: [&str; 4] = ["symbol", "charge", "coordination", "radius_pm"];
 
+/// `IONIC_RADII`'s comment on Sn²⁺ in Rust, and the port's: the cited paper has no radius of Sn²⁺.
+const SN2_RUST: &str = "# All entries are 6-coordinate except Sn²⁺, which Shannon lists only for\n\
+                        # coordination number 8 — check [`IonicRadius::coordination`]. The Fe²⁺,\n";
+const SN2_PORT: &str = "# All entries are 6-coordinate and Shannon's, but for the last row, Sn²⁺ at coordination\n\
+                        # number 8 — check [`IonicRadius::coordination`]. Shannon (1976) has no radius of Sn²⁺: \"it\n\
+                        # is not meaningful to define an ionic radius\" for it (p. 758), and he withdraws the value\n\
+                        # that Shannon & Prewitt (1969) had derived from Sn₂M₂O₇ pyrochlores. The 122 pm are kept\n\
+                        # from Rust 1.2.0, without a source of their own. The Fe²⁺,\n";
+
 /// The rows of an occupancy table, (t₂g, e_g) per n = 0 ..= 10, read through `cfse_octahedral` (module comment).
 fn occupancy(high_spin: bool) -> Result<Vec<(u8, u8)>, String> {
     let mut out = Vec::new();
@@ -278,15 +287,13 @@ pub fn emit(root: &Path, src: &str, provenance: &str) -> Result<String, String> 
         }
     }
     out.push('\n');
-    out.push_str(&doc_comment(src, "pub static IONIC_RADII:")?);
-    if rows.iter().any(|r| !r.notes.is_empty()) {
-        out.push_str("#\n# Notes on rows, from the Rust literal:\n");
-        for (k, r) in rows.iter().enumerate() {
-            for n in &r.notes {
-                let _ = writeln!(out, "# - row {k}, {}{:+}, {n}", r.symbol, r.charge);
-            }
-        }
+    // Rust's comment and its one note say of Sn²⁺ what the cited paper denies: the port has its own words there.
+    let doc = doc_comment(src, "pub static IONIC_RADII:")?;
+    let noted: Vec<&str> = rows.iter().filter(|r| !r.notes.is_empty()).map(|r| r.symbol.as_str()).collect();
+    if !doc.contains(SN2_RUST) || noted != ["Sn"] {
+        return Err(format!("IONIC_RADII's comment or its notes ({noted:?}) are not the ones t_inorganic.rs replaces"));
     }
+    out.push_str(&doc.replace(SN2_RUST, SN2_PORT));
     out.push_str("# Rust: kimiya::inorganic::IONIC_RADII (its length).\n");
     let _ = writeln!(out, "const KM_IONIC_RADII_COUNT = {};\n", IONIC_RADII.len());
     let labels: Vec<String> = IONIC_RADII.iter().map(|r| format!("{}{:+}", r.symbol, r.charge)).collect();

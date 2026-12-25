@@ -597,17 +597,20 @@ fn _t_cyrius_exact_delta_tet() {
     assert(inf == _KM_INF, "+∞ stays +∞");
 }
 
-# ADR 0002 #32 (the overflow audit's B3): born_lande_lattice_energy under #20's semantics — Rust's bits where its chain
-# stays in the normal range (NaCl), the unbounded-exponent sequence with the final product rounded once where the prefix
-# overflows or a tiny M underflows (Rust's −∞ and −0; MPFR's values) — and the fast path against the slow one on 5,000
-# seeded in-range salts.
+# ADR 0002 #32 (the overflow audit's B3): born_lande_lattice_energy under #20's semantics — Rust's chain where it
+# stays in the normal range (NaCl; its k_e is CODATA 2022's, #42), the unbounded-exponent sequence with the final
+# product rounded once where the prefix overflows or a tiny M underflows (Rust's −∞ and −0; MPFR's values) — and the
+# fast path against the slow one on 5,000 seeded in-range salts.
 fn _t_cyrius_adr32_born_lande() {
     test_group("cyrius_adr32_born_lande (unbounded exponent)");
     var dmax: f64 = 0x7FEFFFFFFFFFFFFF;
     var t1, v1 = born_lande_lattice_energy(1.748, 1, 1, 0.000000000282, 8.0);
-    assert(is_ok(t1) == 1 && v1 == 0xC126FF20D7174120, "NaCl: Rust's bits (the fast path)");
+    assert(is_ok(t1) == 1 && v1 == 0xC126FF20D6D437C4, "NaCl: Rust's chain on the port's k_e (the fast path)");
+    # ADR 0002 #42: −753 362.738 200 762 J/mol (Rust: −753 362.738 712 082).
+    var tn, vn = born_lande_lattice_energy(1.74756, 1, 1, 0.000000000282, 8.0);
+    assert(is_ok(tn) == 1 && vn == 0xC126FDA579F57345, "NaCl on CODATA 2022's Coulomb constant");
     var t2, v2 = born_lande_lattice_energy(dmax, 1, 1, dmax, dmax);
-    assert(is_ok(t2) == 1 && v2 == 0xBF2235E67E61CFB9, "M = r₀ = n = DBL_MAX: −1.39·10⁻⁴ (Rust's prefix: −∞)");
+    assert(is_ok(t2) == 1 && v2 == 0xBF2235E67E2CB9FC, "M = r₀ = n = DBL_MAX: −1.39·10⁻⁴ (Rust's prefix: −∞)");
     var sub: f64 = 0.0;
     store64(&sub, 1);
     var t3, v3 = born_lande_lattice_energy(sub, 1, 1, 0.000000000282, 8.0);
@@ -615,7 +618,7 @@ fn _t_cyrius_adr32_born_lande() {
     var e300: f64 = 0.0;
     store64(&e300, 0x7E37E43C8800759C);                 # 1e300
     var t4, v4 = born_lande_lattice_energy(e300, 1, 1, e300, e300);
-    assert(is_ok(t4) == 1 && v4 == 0xBF2235E67E61CFB9, "M = r₀ = 10³⁰⁰: the same −1.39·10⁻⁴ (Rust −∞)");
+    assert(is_ok(t4) == 1 && v4 == 0xBF2235E67E2CB9FC, "M = r₀ = 10³⁰⁰: the same −1.39·10⁻⁴ (Rust −∞)");
     var st = 0x2545F4914F6CDD1D;
     var bad = 0;
     var k = 0;

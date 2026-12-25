@@ -2,7 +2,7 @@
 
 Measurements that set the parity classes (port plan §5). The oracle is Rust 1.2.0 on
 **glibc 2.44** (Rust std f64 methods call the host libm); the port is Cyrius 6.7.18 with
-ganita 1.2.15. Since M3c (§9, §10; ADR 0006) a class-C row's reference is the corrected oracle — the
+ganita 1.2.15 up to §32, and 6.7.24 with ganita 1.5.1 in §33. Since M3c (§9, §10; ADR 0006) a class-C row's reference is the corrected oracle — the
 oracle's operations with every primitive result correctly rounded — and every class-C function is on
 correctly rounded primitives and gated at 0 ulp; §2–§8 are the history of the glibc-relative bounds.
 
@@ -2048,6 +2048,38 @@ rows, their inputs and the oracle's outputs are unchanged; 105 notes are new or 
 Summary (22 modules; numerics apart): **342,418 ok, 0 failed, 0 measured, 0 pending, 46,701 accepted (ADR 6: 810), 0
 glibc-matching**, identical on x86_64 ELF, x86_64 PE and aarch64: §31's, with 67 rows moved from ok to accepted.
 
+## 33. 2.1.0: weights, the Coulomb constant and formation rows, ADR 0002 #41 … #43 (2026-12-24)
+
+**The toolchain** (cyrius 6.7.18 → 6.7.24, hisab 3.4.1 → 3.6.0) moves nothing but `sensitivity::compute_gradient`: before
+the data changed, every other row gave the same bits and the summary was §32's. Its class D stands: of the 324 floats 275
+equal the oracle's (§30: 273), 44 are one ulp off (46), 3 two ulp and 2 above 16 (40 at most), as hisab's tape now calls
+ganita's correctly rounded functions.
+
+**The data.** The rows, their inputs and the oracle's outputs are unchanged; 9,653 notes are new, changed or gone:
+
+| Function | Note | New | Changed | Gone |
+|---|---|---|---|---|
+| `element::lookup_by_number`, `lookup_by_symbol` | #41 | 33, 33 | 2, 2 | — |
+| `Molecule::molecular_weight` | #41 | 279 | 40 | — |
+| `stoichiometry::percent_composition` | #24 | 156 | 403 | 11 |
+| `stoichiometry::empirical_formula` | #26 | 197 | — | 11 |
+| `spectroscopy::isotope_pattern` | #23 | 65 | 112 | — |
+| `potential::COULOMB_CONSTANT` | #42 | 1 | — | — |
+| `potential::coulomb` | #42, #32 | 1,453 | 726 | — |
+| `potential::coulomb_force` | #42, #32 | 713 | 675 | — |
+| `inorganic::born_lande_lattice_energy` | #42, #32 | 3,182 | 172 | — |
+| `thermochem::THERMOCHEM_DATA`, `lookup_thermochem` | #43 | 35, 44 | — | — |
+| `thermochem::reaction_enthalpy` | #43, #33 | 374 | 66 | — |
+| `thermochem::reaction_gibbs_energy` | #43, #33 | 381 | 65 | — |
+| `thermochem::reaction_entropy` | #43, #33 | 404 | 18 | — |
+
+(Where two numbers are given, the new notes are the first's and the changed ones the second's. The rows that lost their
+note differed from the oracle on 2.0.3's weights only.) khanij's issues had counted the same rows with replicas before
+the generator was changed: 1,344 for the weights, 6,922 for the constant and 1,387 for the formation rows.
+
+Summary (22 modules; numerics apart): **335,090 ok, 0 failed, 0 measured, 0 pending, 54,029 accepted (ADR 6: 810), 0
+glibc-matching**, identical on x86_64 ELF, x86_64 PE and aarch64: §32's, with 7,328 rows moved from ok to accepted.
+
 ## How to reproduce
 
 ```sh
@@ -2058,6 +2090,7 @@ python3 -I scripts/oracle/validate.py . --sensitivity   # S of the class-C funct
 python3 -I scripts/oracle/cr_verify.py                  # the correctly rounded primitives against MPFR, every target
 python3 -I scripts/oracle/mathx_tables.py --check       # the generated tables and their proofs (2^(1/6)'s bound included)
 python3 -I scripts/oracle/isotope_sources.py . DIR      # ADR 0002 #23's isotope records against fresh downloads in DIR
+python3 -I scripts/oracle/weight_sources.py . DIR       # ADR 0002 #41's atomic weights against fresh downloads in DIR
 python3 -I -B scripts/surface_parity.py .               # the whole Rust surface against src/ (§31)
 python3 -I -B scripts/rust_test_ledger.py . --check     # every Rust test ported or recorded (§31)
 cyrius test tests/parity.tcyr                  # x86_64 ELF

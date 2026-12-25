@@ -7,6 +7,116 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.1.0] - 2026-12-24
+
+Better data: atomic weights with all their digits, CODATA 2022's Coulomb constant and 35 formation rows from later
+evaluations. khanij asked for the three after auditing its bridge to kimiya against current sources. A call no longer
+writes over the memory of a program that has reset its heap. The toolchain is cyrius 6.7.24 and hisab 3.6.0. No function,
+name, signature or error changes, but numbers do, by up to 16.4 kJ/mol: read **Migration**.
+
+### Changed
+- **The atomic weights have all the digits the CIAAW gives** (element). `KM_ELEMENT_ATOMIC_MASS`, and so
+  `element_atomic_mass`, held two to four decimals. 35 of the 118 cells change, each to the value of the CIAAW's
+  [Standard Atomic Weights 2024](https://www.ciaaw.org/atomic-weights.htm): fluorine 18.998 → 18.998403162 (21 parts per
+  million, the largest change), aluminium 26.982 → 26.9815384, sodium 22.99 → 22.98976928, and helium and beryllium, which
+  2.0.3 set to their abridged values, 4.002602 and 9.0121831.
+  - 14 elements have an interval as their standard weight. They keep the one value they had: the CIAAW's abridged
+    value for 12, and 35.453 and 39.948 for chlorine and argon, which are closer to common chloride and to argon of air
+    than the abridged 35.45 and 39.95.
+  - Everything computed from a weight moves with it: `KmMolecule_molecular_weight`, `percent_composition`,
+    `empirical_formula`, and `isotope_pattern` for elements without isotopes in its table. CF₄'s base peak is now
+    87.993613 u; it was 87.992.
+  - ADR 0002 [#41](docs/adr/0002-port-api-divergences.md), extended.
+- **The Coulomb constant is CODATA 2022's** (potential, inorganic). `KM_COULOMB_CONSTANT` is 8 987 551 786.2 N·m²/C², from
+  ε₀ = 8.854 187 8188(14) × 10⁻¹² F/m; it was CODATA 2018's 8 987 551 792.3. `coulomb`, `coulomb_force` and
+  `born_lande_lattice_energy` are 6.8·10⁻¹⁰ of their value smaller. The other measured constants stay CODATA 2018's
+  (roadmap). ADR 0002 #42.
+- **35 of the 76 formation rows are later evaluations'** (thermochem). `KM_THERMOCHEM_DELTA_HF_KJ`,
+  `KM_THERMOCHEM_DELTA_GF_KJ` and `KM_THERMOCHEM_S_STANDARD_J` came from the NBS tables of 1982 and the CRC Handbook. The
+  new values are CODATA's key values, NEA's volumes 14 and 15, the Active Thermochemical Tables, NIST-JANAF, USGS Bulletin
+  2131 and single papers; `src/thermochem_data.cyr` names the source of each row.
+  - The largest changes in ΔH_f°, in kJ/mol: MgCO₃(s) −1095.8 → −1112.2, BaSO₄(s) −1473.2 → −1469.67, BaCO₃(s)
+    −1216.3 → −1213.03, Fe₂O₃(s) −824.2 → −826.23, NaHCO₃(s) −950.81 → −949.0 and C₂H₂(g) 226.73 → 228.23. 25 more
+    change, by 1.45 or less. S(rhombic), K(s) and Ca(s) have new entropies, ZnO(s) a new entropy and ΔG_f°.
+  - The old rows did not all agree with themselves: ΔG_f° and ΔH_f° − TΔS° were 2.55 kJ/mol apart for Na₂CO₃(s), 1.92
+    for NaHCO₃(s) and 1.39 for K₂O(s). No row of the table is now more than 0.16 apart.
+  - MgO(s) + CO₂(g) → MgCO₃(s) gives −117.09 kJ/mol; it gave −100.69. The decomposition pressures of magnesite give
+    −116.68 ± 0.47.
+  - `reaction_enthalpy`, `reaction_gibbs_energy` and `reaction_entropy` move with their species. The Shomate segments,
+    and so `KmShomate_cp`, `enthalpy_change_cp` and `adiabatic_flame_temperature` for a given reaction enthalpy, do not.
+  - ADR 0002 #43.
+- **Toolchain: cyrius 6.7.24** (from 6.7.18) **and hisab 3.6.0** (from 3.4.1), with ganita 1.5.1 from the stdlib. hisab no
+  longer needs sakshi, so kimiya no longer vendors it. One function answers differently: `compute_gradient` runs on
+  hisab's tape, whose exp, ln, sin, cos and pow are now correctly rounded. Of its 324 golden floats 275 equal Rust's (273
+  before), and the rest are as close as they were. Every other row of the corpus had the same bits before the data
+  changed.
+
+### Fixed
+- **A call could write over the program's memory after `alloc_reset()`, or after the reset of an allocation scope**
+  (validate; every function that needs a work table too large for its stack). The work tables that kimiya has kept
+  between calls since 2.0.1 came from `alloc()`, whose memory a program can take back: all of it with `alloc_reset()`, and
+  since cyrius 6.7.19 what a scope (`alloc_push`, `alloc_pop`) served. kimiya went on using its old table, and no error
+  said so. On 2.0.3, `fft_spectrum` of 256 samples, `alloc_reset()` and the same call again changed 512 words of the block
+  that the program had allocated in between.
+  - The tables now come from the stdlib's freelist allocator, which neither of the two reaches. One that a larger call
+    outgrows is freed; it used to stay on the heap.
+  - The functions concerned are `fft_spectrum`, `isotope_pattern`, `balance_equation`, `empirical_formula`,
+    `simulate_adaptive`, `simulate_stiff`, `simulate_stochastic`, `fit_arrhenius`, `fit_polynomial`,
+    `sparse_stoichiometric_matrix`, `reaction_network_rank` and `compute_gradient`, each past the size of its stack table.
+  - [ADR 0007](docs/adr/0007-shared-work-table-pool.md), amended.
+- **CI: a failed download of the toolchain installer passed as an installed toolchain**, and the next step stopped at
+  `cyrius: not found`. Both workflows piped `curl` into `sh`, and an empty script succeeds. They now download the installer
+  first, with retries, and then run it.
+- **The ionic radius of Sn²⁺ is no longer called Shannon's** (inorganic). Shannon (1976) gives none: he writes that it is
+  not meaningful to define one for that ion, and withdraws the value of 1969. The row's 122 pm at coordination number 8 is
+  Rust 1.2.0's, without a source. The value stays, since removing a row would break callers; the comments, the README and
+  the generated table now say what it is. The
+  [issue](docs/development/issues/2026-12-23-shannon-1976-has-no-radius-for-sn2.md) stays open for 3.0.
+
+### Migration
+- Results on the new data differ from 2.0.3's and from Rust 1.2.0's. A test that pins a molecular weight, a Coulomb
+  energy, a lattice energy or a reaction sum needs new values. Every formation value is on the scale it was on: the
+  elements in their standard states are 0.
+- Take hisab 3.6.0 with this release (`[deps.hisab]` in the README), and drop sakshi from the manifest if it was there for
+  hisab.
+- The bundle needs one more stdlib leaf, `freelist`. `dist/kimiya.deps` names it, so `cyrius deps` vendors it.
+- khanij can drop the 35 rows that its bridge replaces: they are these. Its molar Coulomb constant is not quite kimiya's:
+  it is N_A·e²/(4πε₀) from CODATA 2022's ε₀ with nothing rounded in between, and `KM_COULOMB_CONSTANT` keeps the one
+  decimal that CODATA's uncertainty allows. With kimiya's, khanij's lattice energies change by 3.2·10⁻¹² of their value:
+  2.4·10⁻⁶ J/mol for halite, whose test allows 10⁻⁹.
+- The libraries that vendor `src/mathx.cyr` and `src/mathx_data.cyr` need do nothing: only a comment changed.
+
+### Internal
+- `scripts/oracle/weights.tsv` and `scripts/oracle/formation.tsv` hold the new data, each value beside its printed form or
+  its source, and the generator writes the tables from them. `scripts/oracle/weight_sources.py` compares the weights with
+  fresh downloads of the CIAAW's two pages. `scripts/oracle/validate.py` reads both files on its own and proves the tables,
+  that every formation row closes, and every golden row that they change. Its check that the corpus pins each constant of
+  `isotope_pattern` works on the port's atomic weights again; 2.0.3 had left it on Rust's, where it could not fail.
+- New tests with values from outside the tables' sources: 21 weights against AME2020's isotope masses, the Coulomb
+  constant from α, h, c and e, the reaction of MgO with CO₂ above, and the closure of every formation row.
+- The tests that no call grows the memory count the kept work tables too (`_km_scratch_held`), which `alloc_used()` no
+  longer sees.
+- The roadmap and [ADR 0003](docs/adr/0003-transcribe-missing-hisab-routines.md) say what hisab 3.6.0 has now
+  (`least_squares_poly`) and what it still lacks. The transcribed routines stay.
+- The README and `docs/development/state.md` name jivanu, khanij and tara, which link the bundle; they said that no library
+  did.
+
+### Performance
+- No benchmark got slower beyond the noise. The 191 benches ran on 2.0.3 and on this release before the work tables moved
+  to the freelist allocator, most of them two or three times each and once side by side, on a host busy with other work. By
+  their smallest times 190 took less time than before, and `spectroscopy/reduced_mass_tie` 11 % more (4.86 → 5.37 µs), but
+  15 % less in the side-by-side run. The code is the same; the compiler, hisab and ganita changed. The host was too busy to
+  say how much is gained.
+- The move to the freelist allocator costs nothing that shows. Measured against the same tree without it, in turn on the
+  same host, on the three benches that take a kept table: `spectroscopy/fft_spectrum_256_huge` 357 → 317 µs and
+  `fft_spectrum_256_subnormal` 328 → 330 µs (the smallest of 8 runs each), and a run of `stoichiometry/balance_dense_30x31`
+  545 → 542 ms of processor time (the median of 100 each).
+
+### Verification
+- The golden corpus keeps the oracle's values and names the port's where they differ: 335,090 rows ok, 0 failed and 54,029
+  accepted, the same on x86_64 ELF, x86_64 PE and aarch64. 7,328 rows moved from ok to accepted: 7,350 rows on the new
+  data, less 22 that 2.0.3's weights had made differ.
+
 ## [2.0.3] - 2026-12-18
 
 Two atomic weights corrected, helium's and beryllium's. No function, name or signature changes.

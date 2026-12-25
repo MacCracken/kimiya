@@ -8,7 +8,7 @@
 # Cyrius-only: the adaptive, stiff and stochastic solvers on the Rust tests' systems, the dense solve and the normal
 # draw. M5b (src/network.cyr, src/fitting.cyr, src/sensitivity.cyr): `fitting/arrhenius_6pts` and
 # `fitting/polynomial_deg2_20pts` are the Rust benches' bodies; the network builder and rank, the closed-form gradient
-# and compute_gradient on hisab 3.4.1's tape are Cyrius-only.
+# and compute_gradient on hisab 3.6.0's tape are Cyrius-only.
 
 include "src/error.cyr"
 include "src/constants.cyr"
@@ -146,7 +146,7 @@ fn bench_kernel(name, which, per_batch, batches) {
 # network/stoichiometric_matrix_h2_br2 (the 5 × 5 chain mechanism), network/rank_michaelis_menten (its 4 × 3 matrix,
 # which hisab 1.4.0's Jacobi diagonalises in a few sweeps), network/rank_chapman (the 3 × 4 ozone cycle: 400 sweeps
 # without convergence, Rust's ComputationError), sensitivity/arrhenius_gradient (the Rust test's point, the closed
-# form), sensitivity/compute_gradient_arrhenius (the same function on hisab 3.4.1's tape).
+# form), sensitivity/compute_gradient_arrhenius (the same function on hisab 3.6.0's tape).
 fn bench_m5b(name, which, per_batch, batches) {
     var b = bench_new(name);
     var fit: KmArrheniusFit;

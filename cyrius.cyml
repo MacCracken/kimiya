@@ -5,7 +5,7 @@ description = "kimiya — chemistry engine: elements, molecules, stoichiometry, 
 license = "GPL-3.0-only"
 repository = "https://github.com/MacCracken/kimiya"
 language = "cyrius"
-cyrius = "6.7.18"
+cyrius = "6.7.24"
 
 [build]
 entry = "src/main.cyr"
@@ -14,20 +14,21 @@ output = "build/kimiya"
 # stdlib leaves, vendored into lib/ by `cyrius deps` and prepended to every compile.
 #   math     — f64_clamp (gas); the transcendentals the modules call are kimiya's own correctly rounded
 #              ones (src/mathx.cyr, ADR 0006), which since M4d call no stdlib transcendental
-#   ganita   — ganita_f64_cbrt (gas; ganita 1.2.15 in the 6.7.18 bundle), and hisab's own use
+#   ganita   — ganita_f64_cbrt (gas; ganita 1.5.1 in the 6.7.24 bundle), and hisab's own use
 #   overflow — the saturating `+|` / `-|` / `*|` operators (atom counts, balancing)
 #   tagged / result — the value-form Option and Result
 #   fnptr    — callbacks into the ODE and root-finding code (port plan §6.3)
-# hisab's own bundle needs math, alloc, vec, ganita, result, str and fmt (dist/hisab.deps).
+#   freelist — the buffers of the work-table pool, which outlive a call (ADR 0007)
+# hisab's own bundle needs alloc, math, vec, fnptr, ganita, result, str, fmt and string (dist/hisab.deps).
 [deps]
 stdlib = ["syscalls", "string", "alloc", "str", "fmt", "io", "vec", "args", "math", "ganita",
-    "overflow", "tagged", "result", "fnptr"]
+    "overflow", "tagged", "result", "fnptr", "freelist"]
 
-# hisab 3.4.1, pinned by tag: the numerical methods (port plan §6.2). No `path =` override,
+# hisab 3.6.0, pinned by tag: the numerical methods (port plan §6.2). No `path =` override,
 # which would bypass the commit pin that cyrius.lock records.
 [deps.hisab]
 git = "https://github.com/MacCracken/hisab.git"
-tag = "3.4.1"
+tag = "3.6.0"
 modules = ["dist/hisab.cyr"]
 
 # Test / bench / fuzz compiles only.
@@ -38,7 +39,8 @@ stdlib = ["assert", "bench"]
 # order, and it is load-bearing: no src/ file includes another, so each module resolves at file
 # scope against what precedes it. A module does `include` the stdlib leaves it calls (string, vec,
 # str): distlib's compile-verify only sees calls a compile reaches, and a bundle reaches none, so
-# without them dist/kimiya.deps listed `tagged` alone and a consumer's build failed (M1).
+# without them dist/kimiya.deps listed `tagged` alone and a consumer's build failed (M1). At 6.7.24 it sees them all, but
+# leaves a leaf that hisab's bundle includes to hisab; the `include`s keep dist/kimiya.deps complete by itself.
 # The full order (docs/development/kimiya-port-plan.md §3 step 3; gas_data added before gas in M2a,
 # organic_data before organic in M4b):
 #   error → constants → mathx → validate → element_data → element → molecule → reaction → thermo →
@@ -61,14 +63,15 @@ stdlib = ["assert", "bench"]
 # stoichiometry.cyr (M4f) calls element.cyr's lookups and molecule.cyr's KmMolecule, and includes lib/alloc.cyr
 # (balance_equation's and empirical_formula's heap work tables past their local ones).
 # numerics.cyr (M5a: hisab 1.4.0's ODE integrators, dense solve and PCG32 draws, ADR 0003) calls mathx.cyr's correctly
-# rounded pow, ln and cos and hisab 3.4.1's pcg32_new / pcg32_next and EPSILON_F64, and includes lib/alloc.cyr and
+# rounded pow, ln and cos and hisab 3.6.0's pcg32_new / pcg32_next and EPSILON_F64, and includes lib/alloc.cyr and
 # lib/hisab.cyr; reaction_dynamics.cyr (M5a) calls numerics.cyr's routines through `callptr` (a builtin).
-# M5b: numerics.cyr gains hisab 1.4.0's least squares, Jacobi rank and CSR compression (the CSR a hisab 3.4.1 csr_new
+# M5b: numerics.cyr gains hisab 1.4.0's least squares, Jacobi rank and CSR compression (the CSR a hisab 3.6.0 csr_new
 # handle); network.cyr and fitting.cyr call them (fitting also mathx.cyr's correctly rounded ln and exp), and
-# sensitivity.cyr hisab 3.4.1's reverse-mode tape (ad_*) for compute_gradient; the three include lib/alloc.cyr, and
+# sensitivity.cyr hisab 3.6.0's reverse-mode tape (ad_*) for compute_gradient; the three include lib/alloc.cyr, and
 # network.cyr and sensitivity.cyr lib/hisab.cyr.
 # 2.0.1: validate.cyr holds the pool of reusable work tables every module's heap tables come from (_km_scratch_take /
-# _km_scratch_give; lib/alloc.cyr's alloc and lib/atomic.cyr's compare-and-swap), and includes lib/alloc.cyr.
+# _km_scratch_give; since 2.1.0 lib/freelist.cyr's fl_alloc for the pool's buffers, lib/alloc.cyr's alloc past the pool,
+# and lib/atomic.cyr's compare-and-swap), and includes lib/alloc.cyr and lib/freelist.cyr.
 # `cyrius distlib --all` writes the bundle, `--check` verifies it.
 [lib]
 modules = [

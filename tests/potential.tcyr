@@ -635,16 +635,16 @@ fn _t_cyrius_adr32() {
     var q: f64 = from_bits(0x3C07A4DA290C1653);         # e = 1.602176634e-19 C
     var nq: f64 = -q;
     var t8, v8 = coulomb(q, nq, 0.0000000001);
-    assert(is_ok(t8) == 1 && v8 == 0xBC45476ECF795DAF, "coulomb(e, −e, 1 Å) rounded once");
+    assert(is_ok(t8) == 1 && v8 == 0xBC45476ECF3B5610, "coulomb(e, −e, 1 Å) rounded once");
     var t9, v9 = coulomb(from_bits(1), q, 0.0000000001);
     assert(is_ok(t9) == 1 && v9 == 0x000000000000000E, "a subnormal charge: 7·2⁻¹⁰⁷⁴ (Rust's k·q₁·q₂ underflows: 0)");
     var t10, v10 = coulomb_force(from_bits(1), q, 0.0000000001);
-    assert(is_ok(t10) == 1 && v10 == 0x0000002186DB8781, "coulomb_force: 7.11·10⁻³¹³ (Rust 0)");
+    assert(is_ok(t10) == 1 && v10 == 0x0000002186DB871F, "coulomb_force: 7.11·10⁻³¹³ (Rust 0)");
     var r160: f64 = from_bits(0x1EB67E9C127B6E74);      # 1e-160
     var t11, v11 = coulomb_force(q, nq, r160);
-    assert(is_ok(t11) == 1 && v11 == 0xFCA27EBE0B358CA6, "r·r below 2⁻¹⁰²²: −2.31·10²⁹² (Rust −∞)");
+    assert(is_ok(t11) == 1 && v11 == 0xFCA27EBE0AFFA291, "r·r below 2⁻¹⁰²²: −2.31·10²⁹² (Rust −∞)");
     var t12, v12 = coulomb(5.0, 1.0, 1.0);
-    assert(is_ok(t12) == 1 && v12 == 0x4224ECFF91E30000, "5·k_e: a midpoint (k_e's odd part has 52 bits), to even");
+    assert(is_ok(t12) == 1 && v12 == 0x4224ECFF91A60000, "5·k_e: a midpoint (k_e's odd part has 52 bits), to even");
     var inf: f64 = 1.0 / 0.0;
     var t13, v13 = coulomb(inf, 0.0, 1.0);
     assert(is_ok(t13) == 1 && ulp_is_nan(v13) == 1, "a non-finite charge: Rust's ((k·∞)·0)/1 = NaN, kept");
@@ -965,6 +965,16 @@ fn _t_cyrius_bond_angle_exactly_linear() {
     assert(u4 == t4 && w4 == v4, "2^-600 components: the unbounded evaluation's bits");
 }
 
+# ADR 0002 #42: the Coulomb constant without ε₀, k_e = α·h·c/(2π·e²) with CODATA 2022's α⁻¹ = 137.035999177(21) and the
+# exact h, c and e: 8 987 551 786.17, within 0.05 of the port's 8 987 551 786.2 (CODATA 2018's value is 6 above it).
+fn _t_cyrius_coulomb_constant_from_alpha() {
+    test_group("cyrius_coulomb_constant_from_alpha");
+    var e: f64 = KM_ELEMENTARY_CHARGE;
+    var hc: f64 = KM_PLANCK * KM_SPEED_OF_LIGHT;
+    var k: f64 = ((((hc / e) / e) / 2.0) / 3.141592653589793) / 137.035999177;
+    assert_eq(near(KM_COULOMB_CONSTANT, k, 0.05), 1, "k_e = α·ħ·c/e²");
+}
+
 # Runs every test group; returns the failure count from assert_summary().
 fn main() {
     _t_lj_at_equilibrium_is_negative();
@@ -1006,6 +1016,7 @@ fn main() {
     _t_cyrius_exact_rmin();
     _t_cyrius_exact_overflow_edges();
     _t_cyrius_adr32();
+    _t_cyrius_coulomb_constant_from_alpha();
     _t_cyrius_unbounded_edges();
     _t_cyrius_scale_invariance();
     _t_cyrius_slow_path_agrees();

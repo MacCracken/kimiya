@@ -54,13 +54,23 @@ ADR1 = ("ADR 0002 #1: `reaction_enthalpy` / `reaction_gibbs_energy` return J/mol
         "tolerances are asserted × 1000")
 ADR6 = "ADR 0002 #6: the renamed `{}`"
 ADR7 = "ADR 0002 #7: "
+ADR43 = "ADR 0002 #43: "
 FLAT = "the flat API: "
 # (Rust file, test) -> how its port's assertion differs from Rust's.
 ADAPTED = {
-    ("src/thermochem.rs", "combustion_of_methane_enthalpy"): ADR1,
-    ("src/thermochem.rs", "combustion_of_methane_gibbs"): ADR1,
-    ("src/thermochem.rs", "haber_process_enthalpy"): ADR1,
-    ("src/thermochem.rs", "added_standard_state_elements"): ADR1,
+    ("src/thermochem.rs", "combustion_of_methane_enthalpy"): (
+        ADR1 + "; ADR 0002 #43: −890.67 kJ/mol on methane's new row, Rust −890.36"),
+    ("src/thermochem.rs", "combustion_of_methane_gibbs"): (
+        ADR1 + "; ADR 0002 #43: −818.189 kJ/mol on methane's new row, Rust −817.90"),
+    ("src/thermochem.rs", "combustion_of_methane_entropy"): ADR43 + (
+        "−243.061 J/(mol·K) on methane's new row, Rust −242.95"),
+    ("src/thermochem.rs", "haber_process_enthalpy"): (
+        ADR1 + "; ADR 0002 #43: −91.074 kJ/mol on ammonia's new row, Rust −92.22"),
+    ("src/thermochem.rs", "added_standard_state_elements"): (
+        ADR1 + "; ADR 0002 #43: −320.33 kJ/mol on zinc oxide's new row, Rust −320.48"),
+    ("src/thermochem.rs", "k2o_entropy_matches_crc"): ADR43 + "NEA 14's 96.0 J/(mol·K), Rust the CRC's 94.1",
+    ("src/thermochem.rs", "table_gibbs_enthalpy_entropy_consistency"): ADR43 + (
+        "every row within 0.2 kJ/mol, Rust 2.0 with Na₂CO₃'s −2.55 as an exception"),
     ("src/phase.rs", "antoine_pole_and_non_finite_give_nan"): (
         "ADR 0002 #4: each case is Err where Rust asserts NaN (\"just above the pole\" lies outside water's fitted "
         "range)"),

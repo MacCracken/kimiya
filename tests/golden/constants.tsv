@@ -32,7 +32,7 @@ const	A	s:phase::KF_WATER	f:3ffdc28f5c28f5c3	const("phase::KF_WATER") -> 1.86
 const	A	s:phase::KF_BENZENE	f:40147ae147ae147b	const("phase::KF_BENZENE") -> 5.12
 const	A	s:phase::KF_CYCLOHEXANE	f:4034000000000000	const("phase::KF_CYCLOHEXANE") -> 20.0
 const	A	s:phase::KF_CAMPHOR	f:4044000000000000	const("phase::KF_CAMPHOR") -> 40.0
-const	A	s:potential::COULOMB_CONSTANT	f:4200bd9941826666	const("potential::COULOMB_CONSTANT") -> 8987551792.3
+const	A	s:potential::COULOMB_CONSTANT	f:4200bd9941826666	const("potential::COULOMB_CONSTANT") -> 8987551792.3 [ADR 0002 #42: the port has CODATA 2022's Coulomb constant 8987551786.2 (f:4200bd994151999a)]
 const	A	s:solution::KW_WATER_25C	f:3d06849b86a12b9b	const("solution::KW_WATER_25C") -> 1e-14
 const	A	s:solution::DH_A_WATER_25C	f:3fe049ba5e353f7d	const("solution::DH_A_WATER_25C") -> 0.509
 const	A	s:solution::DH_B_WATER_25C	f:3fd4fdf3b645a1cb	const("solution::DH_B_WATER_25C") -> 0.328

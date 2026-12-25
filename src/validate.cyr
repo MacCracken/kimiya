@@ -8,6 +8,7 @@
 # `_km_overlaps` and the pool of reusable work tables (the last section), which every module's heap tables come from.
 
 include "lib/alloc.cyr"
+include "lib/freelist.cyr"
 
 # 1 if x is finite and strictly greater than zero: 0 < x < +∞, both comparisons false for NaN.
 # Mirrors `validate::is_positive`.
@@ -103,13 +104,18 @@ fn _km_overlaps(a, a_bytes, b, b_bytes): i64 {
 # Err(KM_ERR_COMPUTATION_ERROR) at its 2 GiB limit). Those tables now come from a pool of _KM_SCR_SLOTS grow-only
 # buffers that every module shares: a call claims a free slot (an atomic compare-and-swap, so neither two threads nor a
 # re-entrant call — a callback into kimiya — ever share a buffer), grows its buffer if it is too small (to at least
-# twice its size, so a run of growing calls allocates O(final size)), and gives the slot back before it returns. After
+# twice its size, so a run of growing calls grows it a few times only), and gives the slot back before it returns. After
 # the first call at a size, a call allocates nothing. With every slot claimed, a fresh bump block serves the call, as
 # in 2.0.0. The memory is not zeroed: each caller writes or zeroes what it reads, as its stack table needs.
+#
+# The slots keep their buffers between calls, so these come from the freelist allocator (lib/freelist.cyr), not from
+# alloc() (2.1.0). alloc()'s memory is the program's to take back: all of it with alloc_reset(), and since cyrius 6.7.19
+# what a scope served (alloc_push(al) … alloc_pop()) by resetting `al`. Through 2.0.3 a slot went on using a buffer the
+# program had taken back, and the next call wrote its table over whatever the program had put there.
 
 const _KM_SCR_SLOTS = 8;
 var _km_scr_busy: i64[_KM_SCR_SLOTS];       # 1 while a call holds the slot
-var _km_scr_ptr: i64[_KM_SCR_SLOTS];        # the slot's buffer (0 until first used)
+var _km_scr_ptr: i64[_KM_SCR_SLOTS];        # the slot's buffer (0 until first used), fl_alloc's
 var _km_scr_cap: i64[_KM_SCR_SLOTS];        # its size in bytes
 
 # Gives back a slot claimed by _km_scratch_take; a slot below 0 (a bump block, or a caller's stack table) is ignored.
@@ -120,10 +126,19 @@ fn _km_scratch_give(slot): i64 {
     return 0;
 }
 
+# `bytes` bytes for slot `slot`, from the freelist allocator, or for slot −1 a bump block, which only the present call
+# uses; 0 when the memory can't be allocated. The freelist allocator has no limit of its own, so it gets alloc()'s.
+#must_use
+fn _km_scratch_block(slot, bytes): i64 {
+    if (slot < 0) { return alloc(bytes); }
+    if (bytes > ALLOC_MAX) { return 0; }
+    return fl_alloc(bytes);
+}
+
 # The buffer p of claimed slot `slot` (or, for slot −1, a bump block p), made to hold at least `bytes` bytes with its
 # first `keep` bytes (a multiple of 8) kept: p itself when the slot's buffer is already big enough, else a new buffer
-# (twice the slot's size when that is larger) recorded in the slot, the old one left to the bump allocator; 0 when the
-# allocation fails (the slot keeps p).
+# (twice the slot's size when that is larger) recorded in the slot, and the slot's old one freed (a bump block p is left
+# to the bump allocator); 0 when the allocation fails (the slot keeps p).
 #must_use
 fn _km_scratch_grow(slot, p, bytes, keep): i64 {
     var cap = 0;
@@ -133,10 +148,10 @@ fn _km_scratch_grow(slot, p, bytes, keep): i64 {
     }
     var want = 2 * cap;                     # cap ≤ 2 GiB, lib/alloc.cyr's ALLOC_MAX: no overflow
     if (want < bytes) { want = bytes; }
-    var q = alloc(want);
+    var q = _km_scratch_block(slot, want);
     if (q == 0 && want > bytes) {
         want = bytes;
-        q = alloc(want);
+        q = _km_scratch_block(slot, want);
     }
     if (q == 0) { return 0; }
     var k = 0;
@@ -145,6 +160,7 @@ fn _km_scratch_grow(slot, p, bytes, keep): i64 {
         k = k + 8;
     }
     if (slot >= 0) {
+        fl_free(load64(&_km_scr_ptr + 8 * slot));   # nothing for a slot not used so far (0)
         store64(&_km_scr_ptr + 8 * slot, q);
         store64(&_km_scr_cap + 8 * slot, want);
     }
@@ -192,4 +208,17 @@ fn _km_scratch_claimed(): i64 {
         i = i + 1;
     }
     return c;
+}
+
+# The bytes the pool's buffers hold. alloc_used() does not count them, so the tests that no call grows the memory add
+# the two.
+#must_use
+fn _km_scratch_held(): i64 {
+    var b = 0;
+    var i = 0;
+    while (i < _KM_SCR_SLOTS) {
+        b = b + load64(&_km_scr_cap + 8 * i);
+        i = i + 1;
+    }
+    return b;
 }

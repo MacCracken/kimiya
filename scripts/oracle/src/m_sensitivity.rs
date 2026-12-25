@@ -17,7 +17,7 @@
 //!   TΔS, Eyring, the ideal gas, Clausius–Clapeyron, Lennard-Jones (powf), Morse, Rosenbrock, sin·cos + x/y, ln sums,
 //!   sums of squares and products of up to 16 parameters, a node reached along several paths, an unused parameter, the
 //!   identity and a constant of no parameters; at physical and seeded points. The port's compute_gradient builds on
-//!   hisab 3.4.1's tape (`ad_*`), so these rows compare two autodiff implementations at class D.
+//!   hisab 3.6.0's tape (`ad_*`), so these rows compare two autodiff implementations at class D.
 //!
 //! Every input goes through `black_box`.
 
@@ -87,7 +87,7 @@ fn gibbs(m: &mut Module, h: f64, t: f64, s: f64) {
 }
 
 /// The test functions of the `compute_gradient` rows: `name` with constants `p` on `tape` over the parameters `v`. The
-/// parity harness (`tests/sens_functions.cyr`, on hisab 3.4.1's tape) and `validate.py` (on its replica of hisab
+/// parity harness (`tests/sens_functions.cyr`, on hisab 3.6.0's tape) and `validate.py` (on its replica of hisab
 /// 1.4.0's) build the same operations in the same order; the formulas are in `scripts/oracle/README.md`.
 pub fn build(name: &str, p: &[f64], tape: &mut Tape, v: &[Var]) -> Var {
     match name {

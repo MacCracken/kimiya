@@ -1,5 +1,10 @@
 # Notes for kimiya from ushma's port (2026-11-11)
 
+**Status:** ✅ **CLOSED in 2.1.0** (2026-12-24). §1 was answered in 2.0.0: kimiya transcribed hisab 1.4.0's
+`num::gaussian_elimination` (ADR 0003, `_km_gaussian_elimination`), since `simulate_stiff`'s matrix I − h·J has no fixed
+scale, which is the condition for ganita's LU to refuse the same systems. §2: `KM_GAS_CONSTANT` stays 8.314462618, which CLAUDE.md fixes; the exact value is now an
+item of the roadmap (2.x), with what a change would move.
+
 Two notes from ushma's M0, for kimiya's port to weigh (`ushma/docs/development/port-parity.md` §3,
 `ushma-port-plan.md` §8). Neither is a defect report. This directory follows the issues layout the other AGNOS
 repositories use (`docs/development/issues/`, `YYYY-MM-DD-slug.md`).

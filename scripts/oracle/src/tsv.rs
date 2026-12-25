@@ -143,7 +143,8 @@ pub fn same_toks(a: &[Tok], b: &[Tok]) -> bool {
 
 /// A whole result for a note (ADR 0002 #23, M4e-4: a `Vec<(f64, f64)>` the port returns): its readable form, then its
 /// golden tokens in parentheses, `[2], 1.0, 0.5, … (v:2 f:… f:… …)`. The note then ends `(<tokens>)]`, as a one-value
-/// note ends `(f:<bits>)]`; the harness reads the token list.
+/// note ends `(f:<bits>)]`; the harness reads the token list. No token holds a space, so the list is what
+/// follows the note's last ` (`, also where a text token has a parenthesis (ADR 0002 #43's `s:CH4(g)`).
 pub fn tokens_note(toks: &[Tok]) -> String {
     format!("{} ({})", human_list(toks), wire_list(toks))
 }

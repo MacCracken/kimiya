@@ -132,15 +132,15 @@ fn _par_constants(fp, fl): i64 {
     elif (_par_eq(np, nl, "inorganic::BORN_EXP_KR") == 1) { x = KM_BORN_EXP_KR; }
     elif (_par_eq(np, nl, "inorganic::BORN_EXP_XE") == 1) { x = KM_BORN_EXP_XE; }
     else { return 0 - 1; }
-    _par_got_f(x);
+    _par_got_constant(x);
     return 1;
 }
 
 # `f64::` rows: the Cyrius counterpart of each Rust std method (port plan §6.1). Where the
 # stdlib's nearest function differs from Rust (probed 2026-11-09; the shadow lines below show
 # it), the counterpart is a src/mathx.cyr helper:
-# - min / max: f64_min / f64_max return their second operand when it is NaN; Rust ignores a
-#   NaN on either side (_km_min / _km_max);
+# - min / max: before cyrius 6.7.21 f64_min / f64_max returned their second operand when it was NaN;
+#   Rust ignores a NaN on either side (_km_min / _km_max), as they do now;
 # - round: f64_round ties to even; Rust rounds half away from zero (_km_round_half_away);
 # - signum: f64_sign gives 0 for ±0 and NaN; Rust gives ±1 and NaN (_km_signum);
 # - powi, total_cmp, is_finite: no stdlib function (_km_powi, _km_total_cmp, _km_is_finite).
@@ -439,6 +439,18 @@ var _par_adr35_dav = 0;                      # davies_activity
 var _par_adr36_fft = 0;                      # #36: fft_spectrum
 var _par_adr37_peaks = 0;                    # #37: find_peaks
 var _par_adr38_flame = 0;                    # #38: adiabatic_flame_temperature
+# ADR 0002 #42: the Coulomb constant's row, and the rows that only CODATA 2022's value of it moves, per function.
+var _par_adr42_const = 0;
+var _par_adr42_coul = 0;
+var _par_adr42_force = 0;
+var _par_adr42_bl = 0;
+
+# The got list of a constant's row: the Coulomb constant's note names the port's value (ADR 0002 #42).
+fn _par_got_constant(x: f64) {
+    _par_got_noted_f(42, "[ADR 0002 #42:", x);
+    if (_par_mapped == 42) { _par_adr42_const = _par_adr42_const + 1; }
+    return 0;
+}
 
 # ADR 0002 #35 (the overflow audit's B5): the got list for an equilibrium_constant row whose note may name the port's K,
 # `= <x> (f:<bits>)]` (where Rust's is another value, or its ComputationError), or its Err, `= Err(ComputationError)
@@ -635,13 +647,27 @@ fn _par_got_shomate(s: KmShomate) {
 var _par_adr1_ok = 0;
 var _par_adr1_err = 0;
 
+# ADR 0002 #43: the formation rows of later evaluations, counted: THERMOCHEM_DATA's, lookup_thermochem's, and the
+# reaction sums that only the table moves (where Rust's chain also leaves the normal range the row is #33's).
+var _par_adr43_table = 0;
+var _par_adr43_lookup = 0;
+var _par_adr43_rh = 0;
+var _par_adr43_rg = 0;
+var _par_adr43_rs = 0;
+
 # `thermochem` rows: src/thermochem.cyr and the generated src/thermochem_data.cyr. ADR 0002 #33 (the overflow audit's
 # B4): the reaction sums' rows noted with the port's unbounded-exponent value (reaction_enthalpy's and
 # reaction_gibbs_energy's after ADR 0002 #1's note), and #34: the Shomate rows, are mapped and counted; #38 (B6): the
-# flame rows where the port's exact bracket sign test is Ok and Rust's product test the Err.
+# flame rows where the port's exact bracket sign test is Ok and Rust's product test the Err; #43: the table's, the
+# lookup's and the sums' rows on the formation data of later evaluations.
 fn _par_thermochem(fp, fl): i64 {
     if (_par_eq(fp, fl, "thermochem::THERMOCHEM_DATA") == 1) { _par_got_seq(KM_THERMOCHEM_COUNT); return 1; }
-    if (_par_eq(fp, fl, "thermochem::THERMOCHEM_DATA[]") == 1) { _par_got_thermochem(_par_in(0) + 1); return 1; }
+    if (_par_eq(fp, fl, "thermochem::THERMOCHEM_DATA[]") == 1) {
+        _par_got_thermochem(_par_in(0) + 1);
+        _par_map_toks(43, "[ADR 0002 #43:");
+        if (_par_mapped == 43) { _par_adr43_table = _par_adr43_table + 1; }
+        return 1;
+    }
     if (_par_eq(fp, fl, "thermochem::SHOMATE_DATA") == 1) { _par_got_seq(KM_SHOMATE_COUNT); return 1; }
     if (_par_eq(fp, fl, "thermochem::SHOMATE_DATA[]") == 1) {
         var h = _par_in(0) + 1;
@@ -676,7 +702,12 @@ fn _par_thermochem(fp, fl): i64 {
             }
             if (is_ok(tag) == 1) { _par_adr1_ok = _par_adr1_ok + 1; } else { _par_adr1_err = _par_adr1_err + 1; }
         }
-        _par_got_noted(33, "[ADR 0002 #33:", tag, val);
+        _par_got_noted_either(33, "[ADR 0002 #33:", 43, "[ADR 0002 #43:", tag, val);
+        if (_par_mapped == 43) {
+            if (is_h == 1) { _par_adr43_rh = _par_adr43_rh + 1; }
+            elif (is_g == 1) { _par_adr43_rg = _par_adr43_rg + 1; }
+            else { _par_adr43_rs = _par_adr43_rs + 1; }
+        }
         if (_par_mapped == 33) {
             if (is_h == 1) { _par_adr33_rh = _par_adr33_rh + 1; }
             elif (is_g == 1) { _par_adr33_rg = _par_adr33_rg + 1; }
@@ -709,6 +740,8 @@ fn _par_thermochem(fp, fl): i64 {
         if (_par_eq(fp, fl, "thermochem::lookup_thermochem") == 1) {
             var ht = lookup_thermochem(name);
             if (ht == 0) { _par_got_none(); } else { _par_got_thermochem(ht); }
+            _par_map_toks(43, "[ADR 0002 #43:");
+            if (_par_mapped == 43) { _par_adr43_lookup = _par_adr43_lookup + 1; }
             return 1;
         }
         if (_par_eq(fp, fl, "thermochem::lookup_shomate") == 1) {
@@ -1608,8 +1641,9 @@ fn _par_inorganic(fp, fl): i64 {
         var r0: f64 = _par_in(3);
         var n: f64 = _par_in(4);
         var tl, vl = born_lande_lattice_energy(x, _par_in(1), _par_in(2), r0, n);
-        _par_got_noted(32, "[ADR 0002 #32:", tl, vl);
+        _par_got_noted_either(32, "[ADR 0002 #32:", 42, "[ADR 0002 #42:", tl, vl);
         if (_par_mapped == 32) { _par_adr32_bl = _par_adr32_bl + 1; }
+        if (_par_mapped == 42) { _par_adr42_bl = _par_adr42_bl + 1; }
         return 1;
     }
     if (_par_eq(fp, fl, "inorganic::born_haber_lattice_energy") == 1) {
@@ -1736,9 +1770,10 @@ fn _par_map_toks(adr, tag): i64 {
     var same = 0;
     if (_par_nt_l != 0 && l >= 4 && load8(p + l - 1) == 93 && load8(p + l - 2) == 41) {
         var k = l - 3;
-        while (k >= 0 && load8(p + k) != 40) { k = k - 1; }
+        # The list follows the note's last ` (`: a token holds no space, but its text may hold a `(` (#43's formulas).
+        while (k > 0 && (load8(p + k) != 40 || load8(p + k - 1) != 32)) { k = k - 1; }
         var n = 0 - 1;
-        if (k >= 0) { n = _par_tokens(p + k + 1, (l - 2) - (k + 1), _par_nt_k, _par_nt_v, _par_nt_l); }
+        if (k > 0) { n = _par_tokens(p + k + 1, (l - 2) - (k + 1), _par_nt_k, _par_nt_v, _par_nt_l); }
         if (n >= 0 && n == _par_got_n) {
             same = 1;
             var j = 0;
@@ -1769,9 +1804,9 @@ fn _par_map_toks(adr, tag): i64 {
     return 1;
 }
 
-# ADR 0002 #41: a row whose note names the port's result on the CIAAW's atomic weights of He and Be,
+# ADR 0002 #41: a row whose note names the port's result on the CIAAW's atomic weights,
 # `[ADR 0002 #41: … (<golden tokens>)]`, judged by _par_map_toks and counted for element (molecule = 0) or
-# molecule (1). stoichiometry's and isotope_pattern's rows with those elements stay under #24's, #26's and
+# molecule (1). stoichiometry's and isotope_pattern's rows that those weights move stay under #24's, #26's and
 # #23's notes, which name the port's result whatever moved it.
 var _par_adr41_element = 0;
 var _par_adr41_mw = 0;
@@ -1946,6 +1981,13 @@ fn _par_got_noted(adr, tag, t, v) {
     return 0;
 }
 
+# _par_got_noted for a row whose note may name either of two divergences, #`adr` or #`adr2` (tags `tag`, `tag2`): the
+# formula's, or the data's that it is evaluated on (ADR 0002 #42's Coulomb constant, #43's formation rows).
+fn _par_got_noted_either(adr, tag, adr2, tag2, t, v) {
+    if (_par_note_has(tag2) == 1) { return _par_got_noted(adr2, tag2, t, v); }
+    return _par_got_noted(adr, tag, t, v);
+}
+
 # ADR 0002 #20 (M4e-2): the got list for a geometry row (distance_3d's value when isres = 0, or bond_angle's /
 # dihedral_angle's Result) whose note may name the port's result, Rust's sequence evaluated with an unbounded exponent:
 # `= <x> (f:<bits>)]`, `= Ok(<x>) (f:<bits>)]` or `= Err(InvalidInput) (E:InvalidInput)]`. A noted row's port result
@@ -2034,14 +2076,16 @@ fn _par_potential(fp, fl): i64 {
     }
     if (_par_eq(fp, fl, "potential::coulomb") == 1) {
         var tc, vc = coulomb(x, y, z);
-        _par_got_noted(32, "[ADR 0002 #32:", tc, vc);
+        _par_got_noted_either(32, "[ADR 0002 #32:", 42, "[ADR 0002 #42:", tc, vc);
         if (_par_mapped == 32) { _par_adr32_coul = _par_adr32_coul + 1; }
+        if (_par_mapped == 42) { _par_adr42_coul = _par_adr42_coul + 1; }
         return 1;
     }
     if (_par_eq(fp, fl, "potential::coulomb_force") == 1) {
         var tf, vf = coulomb_force(x, y, z);
-        _par_got_noted(32, "[ADR 0002 #32:", tf, vf);
+        _par_got_noted_either(32, "[ADR 0002 #32:", 42, "[ADR 0002 #42:", tf, vf);
         if (_par_mapped == 32) { _par_adr32_force = _par_adr32_force + 1; }
+        if (_par_mapped == 42) { _par_adr42_force = _par_adr42_force + 1; }
         return 1;
     }
     var w: f64 = _par_in(3);
@@ -2721,7 +2765,7 @@ fn _par_in_flat(k, buf): (i64, i64, i64) {
 }
 
 # `network` rows: src/network.cyr. The builders' Ok output is Rust's Vec<Vec<f64>> (`v:rows`, each row `v:len` +
-# entries) from the flat buffer, or hisab 1.4.0's CsrMatrix read from the hisab 3.4.1 handle (`i:nrows i:ncols
+# entries) from the flat buffer, or hisab 1.4.0's CsrMatrix read from the hisab 3.6.0 handle (`i:nrows i:ncols
 # v:nnz`, each entry `i:col f:value`, then `v:nrows+1` + the offsets); the rank and the count are `i:` words.
 fn _par_network(fp, fl): i64 {
     if (_par_m5_alloc() != 1) { return 0 - 1; }
@@ -2871,7 +2915,7 @@ fn _par_got_adr2(t, v, buf): i64 {
 
 # `sensitivity` rows: src/sensitivity.cyr, class D. The four gradients' outputs are the oracle's Vec (`v:n` + floats)
 # or f64; compute_gradient's input names a test function (tests/sens_functions.cyr) and its constants, `s:name v:k
-# f:… v:n f:…`, built on one reused hisab 3.4.1 tape.
+# f:… v:n f:…`, built on one reused hisab 3.6.0 tape.
 fn _par_sensitivity(fp, fl): i64 {
     if (_par_m5_alloc() != 1) { return 0 - 1; }
     if (_par_eq(fp, fl, "sensitivity::equilibrium_constant_gradient") == 1) {
@@ -3151,8 +3195,9 @@ fn _par_accepted(fp, fl, ip, il): i64 {
     # Shomate polynomials'; #35 (B5) the exp / exp10 arguments'; #36 … #38 (B6) the FFT's, find_peaks' and the flame's;
     # #39 (B7) balance_equation's whole result on unbounded integers.
     if (_par_mapped >= 13 && _par_mapped <= 39) { return 2; }
-    # ADR 0002 #41: a lookup or a molecular weight with He or Be, on the CIAAW's weights.
-    if (_par_mapped == 41) { return 2; }
+    # ADR 0002 #41: a lookup or a molecular weight on the CIAAW's weights; #42: the Coulomb constant of CODATA 2022 and
+    # the three functions that use it; #43: a formation row of a later evaluation, its lookups, and the sums over it.
+    if (_par_mapped >= 41 && _par_mapped <= 43) { return 2; }
     # ADR 0002 #7 (M4f): an oxidation-state row whose note names the port's exact rational states, or a balancing row
     # whose f64 matrix has no integer counterpart (the oracle's Err(InvalidInput)).
     if (_par_mapped == 7) { return 2; }
@@ -3165,14 +3210,14 @@ fn _par_accepted(fp, fl, ip, il): i64 {
 # 1 for an ADR whose accepted rows are counted but not printed row by row: ADR 0002 #4's Antoine mapping, #13 … #22's
 # exact-value rows (M4c … M4e-3; about 17,000 rows between them), #23's isotope rows (M4e-4), #7's oxidation-state
 # and balancing rows (M4f), #24 … #26's stoichiometry rows (M4f-2), #27 / #28's (the overflow audit's B1), #29 /
-# #30's (B2), #31 / #32's (B3), #33 / #34's (B4), #35's (B5), #36 … #38's (B6), #39's (B7) and #41's, each
+# #30's (B2), #31 / #32's (B3), #33 / #34's (B4), #35's (B5), #36 … #38's (B6), #39's (B7) and #41 … #43's, each
 # summarised by _par_module_done with its count; the validate.py proofs check every one of them. ADR 0002 #12's CFSE
 # rows (13) and #3's SEMF rows (23) are printed by name.
 #must_use
 fn _par_accepted_quiet(adr): i64 {
     if (adr == 2 && _par_mapped == 2) { return 1; }
     if (adr == 2 && _par_mapped >= 13 && _par_mapped <= 39) { return 1; }
-    if (adr == 2 && _par_mapped == 41) { return 1; }
+    if (adr == 2 && _par_mapped >= 41 && _par_mapped <= 43) { return 1; }
     if (adr == 2 && _par_mapped == 7) { return 1; }
     if (adr == 2 && _par_mapped == 102) { return 1; }
     return 0;
@@ -3195,12 +3240,19 @@ fn _par_accepted_bits(adr): i64 {
 # the integer matrix) and #24's (per function), #25's and #26's. The overflow audit's B4: #33's after thermo, reaction,
 # thermochem, solution, kinetics, inorganic and nuclear (per function), #34's after thermochem (per function); B5: #35's
 # after reaction and solution (per function); B6: #36's and #37's after spectroscopy, #38's after thermochem; B7: #39's
-# after stoichiometry.
+# after stoichiometry. #41's after element and molecule, #42's after constants, potential and inorganic, #43's after
+# thermochem.
 fn _par_module_done(mp, ml) {
+    if (_par_eq(mp, ml, "constants") == 1) {
+        _par_puts("  ADR 0002 #42 CODATA 2022's Coulomb constant: ");
+        fmt_int(_par_adr42_const);
+        println(" row (accepted, ADR 2, counted, not listed)");
+        return 0;
+    }
     if (_par_eq(mp, ml, "element") == 1 || _par_eq(mp, ml, "molecule") == 1) {
         var n41 = _par_adr41_element;
         if (_par_eq(mp, ml, "molecule") == 1) { n41 = _par_adr41_mw; }
-        _par_puts("  ADR 0002 #41 the CIAAW's abridged atomic weights of He and Be: ");
+        _par_puts("  ADR 0002 #41 the CIAAW's atomic weights: ");
         fmt_int(n41);
         println(" rows (accepted, ADR 2, counted, not listed)");
         return 0;
@@ -3455,6 +3507,13 @@ fn _par_module_done(mp, ml) {
         fmt_int(_par_adr32_force);
         print(") where the port's unbounded-exponent or rounded-once value differs from Rust's", 79);
         println(" (accepted, ADR 2, counted, not listed)");
+        _par_puts("  ADR 0002 #42 CODATA 2022's Coulomb constant: ");
+        fmt_int(_par_adr42_coul + _par_adr42_force);
+        _par_puts(" rows (coulomb ");
+        fmt_int(_par_adr42_coul);
+        _par_puts(", coulomb_force ");
+        fmt_int(_par_adr42_force);
+        println(") that differ from Rust's by the constant alone (accepted, ADR 2, counted, not listed)");
         return 0;
     }
     if (_par_eq(mp, ml, "nuclear") == 1) {
@@ -3494,6 +3553,10 @@ fn _par_module_done(mp, ml) {
         fmt_int(_par_adr32_bl);
         print(" born_lande_lattice_energy rows where an intermediate of Rust's chain leaves the normal range", 93);
         println(" and the port's result is the noted one (accepted, ADR 2, counted, not listed)");
+        _par_puts("  ADR 0002 #42 CODATA 2022's Coulomb constant: ");
+        fmt_int(_par_adr42_bl);
+        _par_puts(" born_lande_lattice_energy rows that differ from Rust's by the constant alone");
+        println(" (accepted, ADR 2, counted, not listed)");
         _par_b4_line(33, _par_adr33_haber, "born_haber_lattice_energy");
         return 0;
     }
@@ -3512,6 +3575,19 @@ fn _par_module_done(mp, ml) {
         print(" (the oracle's kJ/mol x 1000.0), ", 33);
         fmt_int(_par_adr1_err);
         println(" Err rows");
+        _par_puts("  ADR 0002 #43 formation data of later evaluations: ");
+        fmt_int(_par_adr43_table + _par_adr43_lookup + _par_adr43_rh + _par_adr43_rg + _par_adr43_rs);
+        _par_puts(" rows (THERMOCHEM_DATA ");
+        fmt_int(_par_adr43_table);
+        _par_puts(", lookup_thermochem ");
+        fmt_int(_par_adr43_lookup);
+        _par_puts(", reaction_enthalpy ");
+        fmt_int(_par_adr43_rh);
+        _par_puts(", reaction_gibbs_energy ");
+        fmt_int(_par_adr43_rg);
+        _par_puts(", reaction_entropy ");
+        fmt_int(_par_adr43_rs);
+        println(") that differ from Rust's by the table alone (accepted, ADR 2, counted, not listed)");
         _par_puts("  ADR 0002 #33 unbounded exponent: ");
         fmt_int(_par_adr33_rh + _par_adr33_rg + _par_adr33_rs);
         _par_puts(" rows (reaction_enthalpy ");

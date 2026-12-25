@@ -56,7 +56,7 @@ fn methods(md: &mut Module, mol: &Molecule) {
     let port = port_molecular_weight(mol);
     match mol.molecular_weight() {
         Ok(w) if w.to_bits() != port.to_bits() => {
-            let note = format!("ADR 0002 #41: with the CIAAW's abridged atomic weights the port returns {}", tokens_note(&[f(port)]));
+            let note = format!("ADR 0002 #41: with the CIAAW's atomic weights the port returns {}", tokens_note(&[f(port)]));
             md.row_noted("Molecule::molecular_weight", Class::B, &recv, &[f(w)], &note);
         }
         Ok(w) => md.row("Molecule::molecular_weight", Class::B, &recv, &[f(w)]),

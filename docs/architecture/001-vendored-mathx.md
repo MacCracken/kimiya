@@ -39,7 +39,7 @@ vendored functions' own reads come back from the tag already fixed.
 | pramana 2.0.1 | atan2, cos, exp, expm1, ln, pow, sin (no `_fast` / `_acc` roots); `_km_cr_pow2`, `_km_exp_core`, `_km_fast_two_sum`, `_km_ln_core`, `_km_rn3`, `_km_two_prod`, `_km_two_sum` | `scripts/vendor_crmath.py` | 1: `_pmn_log1p_td` (`src/crmath_ext.cyr`, which sangha, bodh and ganita copy) |
 | sangha 2.0.1 | pramana 2.0.1's copy (tag `2.0.1`, `4a3d02e`) | `scripts/vendor_crmath.py` | 1: `_sng_log1p_td` (pramana's `_pmn_log1p_td`) |
 | soorat 2.0.1 | sin, cos, acos (`src/crmath.cyr`); exp, log10 (`src/crmath_ext.cyr`) | `scripts/vendor_crmath.py` | 1: `_sr_sc_kernel` (`src/batch.cyr`) |
-| ganita (1.3.0 on; its tree is at 1.5.0) | exp, expm1, ln, log10, pow, sin, cos, sincos, atan2, acos, renamed `_gcr_` / `_GCR_`, with pramana 2.0.1's `src/crmath_ext.cyr`: the opt-in correctly rounded tier. The cyrius 6.7.18 stdlib carries ganita 1.2.15, without it | `scripts/vendor_crmath.py` (its parser takes `const` items already) | none outside the copied code |
+| ganita (1.3.0 on) | exp, expm1, ln, log10, pow, sin, cos, sincos, atan2, acos, renamed `_gcr_` / `_GCR_`, with pramana 2.0.1's `src/crmath_ext.cyr`: the opt-in correctly rounded tier. The cyrius 6.7.24 stdlib carries ganita 1.5.1, with it (6.7.18's 1.2.15 was without) | `scripts/vendor_crmath.py` (its parser takes `const` items already) | none outside the copied code |
 
 Copies that predate the tags and follow their own process: ushma 2.0.0 (kimiya commit `5b14c85`, with its own copy of
 `mathx_tables.py`) and rasayan 2.0.1 through ushma; pravash 2.0.1 (ln and log10, its own table generator); bijli 2.0.1

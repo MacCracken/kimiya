@@ -457,7 +457,7 @@ fn simulate_stochastic(drift, dctx, diffusion, gctx, y0, n, t_end: f64, steps, s
     var e = _km_rd_time_and_steps(t_end, steps);
     if (e != KM_ERR_NONE) { return Err(e); }
     if (_km_rd_all_finite(y0, n) != 1) { return Err(KM_ERR_INVALID_INPUT); }
-    # hisab 3.4.1's pcg32_new(seed) on the stack (pcg32_new takes its 16 bytes from the bump allocator, never freed):
+    # hisab 3.6.0's pcg32_new(seed) on the stack (pcg32_new takes its 16 bytes from the bump allocator, never freed):
     # state 0, inc 3, one step, state += seed, one step. The same stream, without the per-call allocation.
     var rng: i64[2];
     store64(&rng, 0);

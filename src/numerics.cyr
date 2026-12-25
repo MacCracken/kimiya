@@ -1,14 +1,14 @@
-# numerics.cyr — the hisab 1.4.0 numerical routines kimiya 1.2.0 calls that hisab 3.4.1 lacks, transcribed (ADR 0003,
+# numerics.cyr — the hisab 1.4.0 numerical routines kimiya 1.2.0 calls that hisab 3.6.0 lacks, transcribed (ADR 0003,
 # port plan §6.2; M5a).
 #
 # The oracle's reaction_dynamics integrates systems of ODEs through hisab 1.4.0's `num::rk4_trajectory`, `num::dopri45`
-# and `num::euler_maruyama`, and solves its backward-Euler Newton systems with `num::gaussian_elimination`. hisab 3.4.1
+# and `num::euler_maruyama`, and solves its backward-Euler Newton systems with `num::gaussian_elimination`. hisab 3.6.0
 # has scalar ODE steps only and no dense direct solver, so each routine is here, private, operation for operation from
 # ~/.cargo/registry/src/*/hisab-1.4.0/src/num/{ode,roots,rng}.rs: the same loops, the same left-to-right sums, the same
 # scratch buffers reused (and never re-zeroed) across steps, no FMA. Only + − × ÷ and √ are on the RK4, Euler–Maruyama
 # drift and elimination paths; dopri45's step factor is err^(−0.2) and the Box–Muller normal draw takes ln and cos,
 # which are src/mathx.cyr's correctly rounded _km_cr_pow, _km_cr_ln and _km_cr_cos (ADR 0006), so every routine gives
-# the corrected oracle's bits on every target. The PCG32 generator is hisab 3.4.1's (pcg32_new / pcg32_next, stream 1:
+# the corrected oracle's bits on every target. The PCG32 generator is hisab 3.6.0's (pcg32_new / pcg32_next, stream 1:
 # its output is 1.4.0's `Pcg32::new(seed, 1)` bit for bit, tests/numerics.tcyr's golden rows); next_f64 and
 # next_normal are 1.4.0's, transcribed here on its u32 output.
 #
@@ -25,7 +25,7 @@
 # M5b adds hisab 1.4.0's `num::least_squares_poly` (fitting: the Vandermonde system by `powi`, modified Gram–Schmidt QR
 # with its 10⁻¹² rank threshold, back substitution), `num::matrix_rank` with `num::svd` (network: one-sided Jacobi
 # rotations to its EPSILON_F64² test, the column norms counted above the threshold) and `CsrMatrix::from_dense`
-# (network: entries with |v| > 10⁻¹² kept, into a hisab 3.4.1 CSR). hisab 3.4.1's svd_compute_checked answers where
+# (network: entries with |v| > 10⁻¹² kept, into a hisab 3.6.0 CSR). hisab 3.6.0's svd_compute_checked answers where
 # 1.4.0's Jacobi does not converge (most dense matrices: the network golden rows) and refuses the non-finite entries
 # 1.4.0 counts, and its csr_from_dense keeps every nonzero entry, so all three are transcribed (ADR 0003's M5b
 # amendment); only + − × ÷, √ and powi are on their paths, so every result is the oracle's bit for bit.
@@ -556,7 +556,7 @@ fn _km_gaussian_elimination(m, n, x): Result {
 
 # ── PCG32 draws and Euler–Maruyama (num::Pcg32, num::euler_maruyama) ─────────────────
 
-# hisab 1.4.0's `Pcg32::next_f64`: the next u32 (hisab 3.4.1's pcg32_next) over u32::MAX + 1 = 2³², exact.
+# hisab 1.4.0's `Pcg32::next_f64`: the next u32 (hisab 3.6.0's pcg32_next) over u32::MAX + 1 = 2³², exact.
 #must_use
 fn _km_pcg32_next_f64(rng): f64 {
     var u = pcg32_next(rng);
@@ -587,7 +587,7 @@ fn _km_pcg32_next_normal(rng): f64 {
 # hisab 1.4.0's `num::euler_maruyama`: dX = drift(t, X)·dt + diffusion(t, X)·dW from (t0, y0[0 .. n)) to t_end in
 # `steps` steps of dt = (t_end − t0)/steps (t advanced by `t += dt`), with drift(dctx, t, y, a, n) and the diffusion
 # diff(gctx, t, y, b, n) evaluated at the start of each step and one draw dW = next_normal·√dt per component,
-# in order, from `rng` (a hisab 3.4.1 pcg32 handle); y[i] += a[i]·dt + b[i]·dW. The steps + 1 points go to `out`
+# in order, from `rng` (a hisab 3.6.0 pcg32 handle); y[i] += a[i]·dt + b[i]·dW. The steps + 1 points go to `out`
 # (the first cap of them), the final state to `fin` (if not 0). Ok(steps + 1); Err(_KM_NUM_ERR_ZERO_STEPS) for
 # steps = 0; Err(_KM_NUM_ERR_ALLOC). `steps` as for _km_rk4_trajectory.
 #must_use
@@ -906,9 +906,9 @@ fn _km_matrix_rank(a, m, n, tol: f64): Result {
 
 # ── CSR (hisab 1.4.0's CsrMatrix::from_dense) ────────────────────────────────────────
 
-# hisab 1.4.0's `CsrMatrix::from_dense` of the m × n row-major matrix at `a`, as a hisab 3.4.1 CSR handle (csr_new):
+# hisab 1.4.0's `CsrMatrix::from_dense` of the m × n row-major matrix at `a`, as a hisab 3.6.0 CSR handle (csr_new):
 # the entries with |v| > EPSILON_F64 (10⁻¹²: never a zero or a NaN), row by row, their column indices, and the m + 1
-# row offsets. hisab 3.4.1's csr_from_dense keeps every nonzero entry (a structural test since its 2.15.0), so it would
+# row offsets. hisab 3.6.0's csr_from_dense keeps every nonzero entry (a structural test since its 2.15.0), so it would
 # store 10⁻¹³ and NaN where 1.4.0 drops them. The three arrays and the header come from the bump allocator (never
 # freed); an empty matrix's two data arrays are 0, as csr_from_dense's. The handle, or 0 when an allocation fails.
 #must_use

@@ -3,7 +3,7 @@
 //! (`tests/parity.tcyr` skips the module).
 //!
 //! - `num::Pcg32::next_u32` (A): `Pcg32::new(seed, 1)` (stream 1, as `simulate_stochastic`), then `count` draws: input
-//!   `i:seed i:count` (a u64 seed as its i64 bits), output `v:count` + `i:` values. hisab 3.4.1's `pcg32_new` /
+//!   `i:seed i:count` (a u64 seed as its i64 bits), output `v:count` + `i:` values. hisab 3.6.0's `pcg32_new` /
 //!   `pcg32_next` must give these bits.
 //! - `num::Pcg32::next_normal` (C: Box–Muller's ln and cos): the same seeds, `v:count` + `f:` values.
 //! - `num::rk4_trajectory` (B): `s:system v:n f:params… f:t0 v:n f:y0… f:t_end i:steps` on the systems of

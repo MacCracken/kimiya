@@ -112,6 +112,21 @@ const ALL: &[Constant] = constants!(
     thermo::WATER_SPECIFIC_HEAT => PHYS,
 );
 
+/// ADR 0002 #42: the Coulomb constant of CODATA 2022, which the port has in place of Rust's `COULOMB_CONSTANT`. Neither
+/// CODATA nor NIST lists it: 1/(4πε₀) with ε₀ = 8.854 187 8188(14) × 10⁻¹² F/m is 8 987 551 786.2(1.4) N·m²/C².
+pub const COULOMB_CONSTANT_2022: f64 = 8_987_551_786.2;
+
+/// `COULOMB_CONSTANT`'s comment in the port, for Rust's doc comment (which names CODATA 2018).
+const COULOMB_DOC: &str = "# Coulomb constant k_e = 1/(4πε₀) (N·m²/C²), 8.987 551 7862(14) × 10⁹, from CODATA 2022's\n\
+                           # ε₀ = 8.854 187 8188(14) × 10⁻¹² F/m. Rust has CODATA 2018's 8987551792.3 (ADR 0002 #42).\n";
+
+impl Constant {
+    /// The port's value: the oracle's, but for the Coulomb constant (ADR 0002 #42).
+    pub fn port_value(&self) -> f64 {
+        if self.path() == "potential::COULOMB_CONSTANT" { COULOMB_CONSTANT_2022 } else { self.value }
+    }
+}
+
 /// Every constant, for the golden emitter too.
 pub fn all() -> &'static [Constant] {
     ALL
@@ -176,7 +191,8 @@ pub fn emit(root: &Path, provenance: &str) -> Result<String, String> {
         &[
             "Each value is the shortest decimal that round-trips to the oracle's f64, written out\n\
              positionally: the Cyrius lexer has no exponent notation, and decimal literals are\n\
-             correctly rounded (6.6.10+). tests/golden/constants.tsv pins every bit.",
+             correctly rounded (6.6.10+). One is not the oracle's: the Coulomb constant (ADR 0002\n\
+             #42). tests/golden/constants.tsv pins every bit.",
             "Module data constants are generated with their module's data, not here: K_b/K_f in\n\
              src/phase_data.cyr and STP in src/gas_data.cyr (M2a); Madelung and Born exponents in\n\
              src/inorganic_data.cyr (M4b).\n\
@@ -230,9 +246,11 @@ pub fn consts_where(root: &Path, home: Home, keep: impl Fn(&str) -> bool) -> Res
             sources.insert(c.module, text);
         }
         let src = &sources[c.module];
-        out.push_str(&doc_comment(src, &format!("pub const {}:", c.name))?);
+        let doc = doc_comment(src, &format!("pub const {}:", c.name))?;
+        let port = c.port_value();
+        out.push_str(if port.to_bits() == c.value.to_bits() { &doc } else { COULOMB_DOC });
         out.push_str(&format!("# Rust: kimiya::{}\n", c.path()));
-        out.push_str(&format!("const KM_{} = {};\n\n", c.name, f64_lit(c.value)?));
+        out.push_str(&format!("const KM_{} = {};\n\n", c.name, f64_lit(port)?));
     }
     if out.is_empty() {
         return Err("t_constants::consts: no constant has that home and name".to_string());

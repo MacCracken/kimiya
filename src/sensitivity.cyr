@@ -9,7 +9,7 @@
 #   correctly rounded exp and ln (src/mathx.cyr, ADR 0006) where the tape calls glibc's. So every Ok is the oracle's
 #   vector to within its exp / ln rounding, and the golden rows compare it at class D (relative 10⁻¹²); a non-finite
 #   oracle row, or one at an input the port refuses, is the port's noted Err.
-# - **compute_gradient** keeps Rust's generic form on hisab 3.4.1's reverse-mode tape (ad_tape_new, ad_var, ad_add, …,
+# - **compute_gradient** keeps Rust's generic form on hisab 3.6.0's reverse-mode tape (ad_tape_new, ad_var, ad_add, …,
 #   ad_grad): the closure `impl Fn(&mut Tape, &[Var]) -> Var` is a function pointer and a context pointer (port plan
 #   §6.3), f(ctx, tape, vars, n), which builds on `tape` from the n parameter nodes whose indices `vars` holds (Rust's
 #   `&[Var]`) and returns the output node; it is called through `callptr`. The tape is the caller's (`ad_tape_new(cap)`,
@@ -183,7 +183,7 @@ fn gibbs_temperature_sensitivity(enthalpy_j: f64, temperature_k: f64, entropy_j_
     return Ok(g);
 }
 
-# Every partial derivative of a scalar function, by reverse-mode autodiff on hisab 3.4.1's tape: `tape` (the caller's,
+# Every partial derivative of a scalar function, by reverse-mode autodiff on hisab 3.6.0's tape: `tape` (the caller's,
 # from ad_tape_new) is reset, one variable node is recorded per parameter (n f64 at `parameters`), and f(ctx, tape,
 # vars, n) builds the function on the tape from those nodes (their indices: n i64 at `vars`) and returns its output
 # node; one reverse sweep then gives ∂f/∂pₖ for each k, in order, to the caller's buffer `out` (n f64). Ok(n);
@@ -211,7 +211,7 @@ fn compute_gradient(f, ctx, tape, parameters, n, out): Result {
         vars = q;
         vs = qs;
     }
-    # The overlaps, before the tape is reset. The tape's storage is hisab 3.4.1's `AdTape { nodes; adj; n; cap; }`
+    # The overlaps, before the tape is reset. The tape's storage is hisab 3.6.0's `AdTape { nodes; adj; n; cap; }`
     # (its fields read in place: an accessor call costs about 5 ns), cap nodes of 40 bytes (val, d1, d2, i1, i2) and
     # cap adjoints. Each test is src/validate.cyr's _km_overlaps in its signed form, a < b_end && b < a_end, inline (its
     # five calls made the bench 9 % slower): n ≤ 2⁵⁵ here, so 8·n can't wrap, and a hand-built tape's cap is clamped to

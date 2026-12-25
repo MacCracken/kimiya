@@ -1,6 +1,6 @@
 # 0007 — A shared pool of reusable work tables
 
-**Status**: Accepted
+**Status**: Accepted; amended 2026-12-24 (2.1.0: where the buffers come from, below)
 **Date**: 2026-11-13
 
 ## Context
@@ -51,3 +51,31 @@ a CSR handle) are still allocated per call. Nothing changes in the API or the re
 - **A per-call arena freed before return** (`arena_new_growable` / `arena_free`). This costs a map and an unmap per
   call, and the arena's header still comes from the bump allocator.
 - **Documenting the growth.** This leaves long-running consumers to fail.
+
+## Amendment (2.1.0, 2026-12-24): the buffers come from the freelist allocator
+
+**The fault.** The pool took its buffers from `alloc()` and kept them in globals between calls. `alloc()`'s memory is the
+program's to take back: all of it with `alloc_reset()`, and since cyrius 6.7.19 also what a scope served
+(`alloc_push(al)` … `alloc_pop()`), by resetting `al`. The pool kept its pointer, and the next call wrote its table over
+whatever the program had put there, without an error. On 2.0.3, `fft_spectrum` of 256 samples before and after an
+`alloc_reset()` changed 512 words of the program's next block. Every function that takes a table from the pool did it.
+
+**The decision.** A slot's buffer is `fl_alloc`'s (`lib/freelist.cyr`), which neither a reset nor a scope reaches. It has
+an individual free, so a buffer that a larger call outgrows goes back (`fl_free`) instead of staying in the bump
+allocator, as "Consequences" had it. `alloc()`'s limit of 2 GiB for one request stays. A call that finds all 8 slots
+claimed still takes a bump block: only that call uses it, and no global keeps it.
+The same pool in bhava, bodh, pramana, sangha and sharira already takes its buffers there.
+
+**What follows.**
+- `alloc_used()` no longer counts the pool's buffers. `_km_scratch_held()` gives their bytes, and the no-growth tests add
+  the two.
+- kimiya needs one more stdlib leaf, `freelist`. `dist/kimiya.deps` names it, so `cyrius deps` vendors it for a consumer.
+- What a call returns to its caller (a `KmMolecule`, a CSR handle) is still `alloc()`'s, and so belongs to the caller's
+  scope.
+- `tests/validate.tcyr` (`cyrius_210_pool_outlives_the_heap`) and `tests/spectroscopy.tcyr`
+  (`cyrius_210_tables_outlive_a_scope`) fail with the buffers from `alloc()`.
+
+**Rejected.**
+- Static storage: a table's size is the caller's (`fft_spectrum` takes 16·n bytes), so no fixed size fits.
+- An anonymous mapping per buffer: a table of 1 KB would take a page, and the stdlib's `mmap_anon` answers 0 on agnos.
+- Emptying the pool when the heap is reset: the library is not told of a reset.

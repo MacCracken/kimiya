@@ -60,7 +60,7 @@ MODULES = {
     "reaction_dynamics": {"prefix": "", "structs": set()},  # M5a: closures → fn pointer + context, flat trajectories
     "network": {"prefix": "", "structs": set()},            # M5b: flat matrices, 32-byte reaction records
     "fitting": {"prefix": "", "structs": {"ArrheniusFit", "PolynomialFit"}},  # M5b: KmPolynomialFit over a buffer
-    "sensitivity": {"prefix": "", "structs": set()},        # M5b: ADR 0002 #2; compute_gradient on hisab 3.4.1's tape
+    "sensitivity": {"prefix": "", "structs": set()},        # M5b: ADR 0002 #2; compute_gradient on hisab 3.6.0's tape
 }
 
 # Rust enums with `impl` methods (M4b): their const property methods are free functions of the enum value,

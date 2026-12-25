@@ -2,7 +2,7 @@
 # oracle: the golden rows of tests/golden/numerics.tsv (scripts/oracle/src/m_numerics.rs calls hisab 1.4.0 directly),
 # replayed through tests/parity_core.cyr's machinery (tests/parity.tcyr skips this module), then Cyrius-only groups.
 #
-# The rows: `num::Pcg32::next_u32` (class A: hisab 3.4.1's pcg32_new / pcg32_next against 1.4.0's
+# The rows: `num::Pcg32::next_u32` (class A: hisab 3.6.0's pcg32_new / pcg32_next against 1.4.0's
 # `Pcg32::new(seed, 1)`, bit for bit), `num::Pcg32::next_normal` (C: the Box–Muller draws, ln and cos correctly
 # rounded), `num::rk4_trajectory` and `num::gaussian_elimination` (B), `num::dopri45` and `num::euler_maruyama` (C at
 # bound 0). Systems are named by `s:` tokens (tests/rd_systems.cyr); a trajectory is replayed as `v:points` + each
@@ -354,7 +354,7 @@ fn _t_cyrius_elimination() {
     assert(is_err_result(r3) == 1 && v3 == _KM_NUM_ERR_INVALID_INPUT, "the empty matrix: InvalidInput");
 }
 
-# The PCG32 handle is hisab 3.4.1's: stream 1 (inc = 3), and the f64 draw is u/2³² exactly.
+# The PCG32 handle is hisab 3.6.0's: stream 1 (inc = 3), and the f64 draw is u/2³² exactly.
 fn _t_cyrius_pcg32() {
     test_group("cyrius_pcg32");
     var a = pcg32_new(42);
@@ -425,7 +425,7 @@ fn _t_cyrius_201_no_growth() {
     var round = 0;
     var u0 = 0;
     while (round < 4) {
-        if (round == 1) { u0 = alloc_used(); }
+        if (round == 1) { u0 = alloc_used() + _km_scratch_held(); }
         var r1, v1 = _km_rk4_trajectory(&_rd_f_decay, &p, 0.0, y0, 20, 2.0, 10, 0, 0, fin);
         var r2, v2 = _km_dopri45(&_rd_f_decay, &p, 0.0, y0, 20, 2.0, tol, hi, 0, 0);
         var r3, v3 = _km_euler_maruyama_system(&_rd_f_decay, &p, &_rd_g_const, &p, 0.0, y0, 40, 1.0, 5, rng, 0, 0, fin);
@@ -437,7 +437,7 @@ fn _t_cyrius_201_no_growth() {
         assert(_km_scratch_claimed() == 0, "every slot given back");
         round = round + 1;
     }
-    assert_eq(alloc_used() - u0, 0, "three more rounds allocate nothing");
+    assert_eq(alloc_used() + _km_scratch_held() - u0, 0, "three more rounds allocate nothing");
 }
 
 # 2.0.1: _km_matrix_rank's vectors past 256 words come from the work-table pool and go back on Ok as on its Errs: a
@@ -454,13 +454,13 @@ fn _t_cyrius_201_rank_no_growth() {
     var round = 0;
     var u0 = 0;
     while (round < 4) {
-        if (round == 1) { u0 = alloc_used(); }
+        if (round == 1) { u0 = alloc_used() + _km_scratch_held(); }
         var r, v = _km_matrix_rank(a, 20, 20, 0.0000000001);
         assert(is_ok(r) == 1 && v == 20, "the 20 × 20 identity: Ok(20)");
         assert(_km_scratch_claimed() == 0, "the slot given back on Ok");
         round = round + 1;
     }
-    assert_eq(alloc_used() - u0, 0, "three more ranks allocate nothing");
+    assert_eq(alloc_used() + _km_scratch_held() - u0, 0, "three more ranks allocate nothing");
 }
 
 # Replays the numerics golden rows, then runs the Cyrius-only groups; nonzero on any failure, pending or measured row.

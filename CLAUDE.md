@@ -28,9 +28,9 @@ chemistry and intermolecular potentials. Every value comes from an evaluated pri
 ## Consumers
 
 The published Rust dependents (jivanu, khanij, kiran, jnana, tara) use the Rust crate; the
-current list and what each calls is in `state.md`. Cyrius consumers: the libraries that vendor the correctly rounded
-set from kimiya's tags (bhava, jantu, bodh, sharira, jivanu, mastishk, pramana and through it sangha, soorat, ganita's
-tier). What they copy is a contract: [`docs/architecture/001-vendored-mathx.md`](docs/architecture/001-vendored-mathx.md).
+current list and what each calls is in `state.md`, with the Cyrius libraries that link the bundle (`[deps.kimiya]`).
+Other Cyrius consumers vendor the correctly rounded set from kimiya's tags (bhava, jantu, bodh, sharira, jivanu, mastishk,
+pramana and through it sangha, soorat, ganita's tier). What they copy is a contract: [`docs/architecture/001-vendored-mathx.md`](docs/architecture/001-vendored-mathx.md).
 A change to it is versioned and announced to them.
 
 ## Quick Start
@@ -133,7 +133,8 @@ compiles that `test` and `build` drive, never from `cyrius lint`. Each one is a 
   - No exponent notation in literals: the lexer has none. Generated files write decimals positionally.
   - Use the canonical `ganita_f64_*` names, not the deprecated short aliases.
 - **Tables and constants are generated, never typed by hand.** `scripts/oracle/` writes
-  `src/constants.cyr` and `src/*_data.cyr` from the oracle's API. Regenerate them; never edit them.
+  `src/constants.cyr` and `src/*_data.cyr` from the oracle's API, and from cited source files where the data is newer
+  than Rust's (`isotopes.tsv`, `weights.tsv`, `formation.tsv`). Regenerate them; never edit them.
 - **Element data must be accurate** — real atomic masses, real electronegativity values.
 - **Physical constants must be precise** — R = 8.314462618, N_A = 6.02214076e23 (exact SI values).
 - **Every public global carries the `KM_` prefix** (constants, enum members, tables); private

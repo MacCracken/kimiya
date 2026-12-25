@@ -15,12 +15,70 @@
 //!   (NIST WebBook segment ranges, the unsourced C₂H₆ / C₃H₈ / HF fits).
 //!
 //! thermochem has no `pub const` f64 (t_constants proves the list), so this file has no constant but
-//! the two table lengths. Values come from the oracle's API; the Rust source is read for comments
+//! the two table lengths. Values come from the oracle's API, but for the formation rows of ADR 0002 #43, which come from
+//! their cited source file `scripts/oracle/formation.tsv` ([`formation`]); the Rust source is read for comments
 //! only, and each literal's formulas are cross-checked against the API's rows in order.
 
 use crate::cyr::{Elem, doc_comment, doc_comment_after, header, string_column, table};
 use kimiya::thermochem::{SHOMATE_DATA, Shomate, THERMOCHEM_DATA};
 use std::fmt::Write as _;
+use std::sync::LazyLock;
+
+/// The formation rows that replace Rust's, with their sources (ADR 0002 #43); its header describes the records.
+const FORMATION_TSV: &str = include_str!("../formation.tsv");
+
+/// One record of [`FORMATION_TSV`].
+pub struct Formation {
+    pub formula: &'static str,
+    /// ΔH_f°, ΔG_f° (kJ/mol) and S° (J/(mol·K)), in `THERMOCHEM_FIELDS` order.
+    pub values: [f64; 3],
+    /// The row's note: where the numbers come from.
+    source: &'static str,
+}
+
+static FORMATION: LazyLock<Result<Vec<Formation>, String>> = LazyLock::new(read_formation);
+
+/// The records, each checked: a formula of the oracle's table, in the table's order, whose numbers are not all Rust's.
+fn read_formation() -> Result<Vec<Formation>, String> {
+    let mut out: Vec<Formation> = Vec::new();
+    let mut last = None;
+    for line in FORMATION_TSV.lines().filter(|l| !l.is_empty() && !l.starts_with('#')) {
+        let bad = |why: &str| format!("formation.tsv: {line:?}: {why}");
+        let fields: Vec<&'static str> = line.split('\t').collect();
+        let ["formation", formula, hf, gf, entropy, "printed" | "worked", source] = fields[..] else {
+            return Err(bad("not a formation record of seven fields"));
+        };
+        let k = THERMOCHEM_DATA.iter().position(|d| d.formula == formula).ok_or_else(|| bad("no such row"))?;
+        if last.is_some_and(|p| k <= p) {
+            return Err(bad("not in the table's order, or a second record"));
+        }
+        last = Some(k);
+        let number = |x: &str| x.parse::<f64>().map_err(|e| bad(&e.to_string()));
+        let values = [number(hf)?, number(gf)?, number(entropy)?];
+        let d = &THERMOCHEM_DATA[k];
+        if values == [d.delta_hf_kj, d.delta_gf_kj, d.s_standard_j] {
+            return Err(bad("Rust's own numbers"));
+        }
+        out.push(Formation { formula, values, source });
+    }
+    Ok(out)
+}
+
+/// The cited rows, or the first record that failed its checks.
+pub fn formation() -> Result<&'static [Formation], String> {
+    FORMATION.as_deref().map_err(Clone::clone)
+}
+
+/// The port's (ΔH_f°, ΔG_f°, S°) of the species whose row in the oracle is `d` (ADR 0002 #43).
+pub fn port_formation_row(d: &kimiya::thermochem::ThermochemData) -> [f64; 3] {
+    match formation() {
+        Ok(rows) => rows
+            .iter()
+            .find(|r| r.formula == d.formula)
+            .map_or([d.delta_hf_kj, d.delta_gf_kj, d.s_standard_j], |r| r.values),
+        Err(e) => panic!("{e}"),
+    }
+}
 
 /// The `Shomate` fields, in declaration order.
 pub const SHOMATE_FIELDS: [&str; 7] = ["a", "b", "c", "d", "e", "t_min", "t_max"];
@@ -189,7 +247,8 @@ pub fn emit(src: &str, provenance: &str) -> Result<String, String> {
         provenance,
         &[
             "THERMOCHEM_DATA and SHOMATE_DATA rows are in Rust's order; a handle (src/thermochem.cyr)\n\
-             is row + 1, and 0 is None. f64 cells are the oracle's values as round-trip decimals;\n\
+             is row + 1, and 0 is None. f64 cells are the oracle's values as round-trip decimals, but\n\
+             for the THERMOCHEM_DATA rows of ADR 0002 #43, from scripts/oracle/formation.tsv;\n\
              tests/golden/thermochem.tsv pins every cell (the `thermochem::THERMOCHEM_DATA[]` and\n\
              `thermochem::SHOMATE_DATA[]` rows).",
         ],
@@ -209,8 +268,29 @@ pub fn emit(src: &str, provenance: &str) -> Result<String, String> {
     out.push_str("}\n\n");
 
     // ── THERMOCHEM_DATA ──
+    let cited = formation()?;
+    let mut tc = tc;
+    for r in &mut tc {
+        if cited.iter().any(|c| c.formula == r.key) {
+            r.notes.clear(); // Rust's note is about the numbers that the cited row replaces
+        }
+    }
     out.push_str(&doc_comment(src, "pub static THERMOCHEM_DATA:")?);
+    let _ = writeln!(
+        out,
+        "# {} rows are later evaluations' instead, each named below with its source.",
+        cited.len()
+    );
     out.push_str(&comment_block(&tc, |k| THERMOCHEM_DATA[k].formula.to_string()));
+    out.push_str(
+        "#\n# Rows that replace Rust's (ADR 0002 #43); scripts/oracle/formation.tsv has the full references. Where no\n\
+         # source prints all three numbers, one energy follows from the other two:\n",
+    );
+    for (k, d) in THERMOCHEM_DATA.iter().enumerate() {
+        if let Some(c) = cited.iter().find(|c| c.formula == d.formula) {
+            item(&mut out, &format!("row {k}, {}: {}", c.formula, c.source));
+        }
+    }
     out.push_str("# Rust: kimiya::thermochem::THERMOCHEM_DATA (its length).\n");
     let _ = writeln!(out, "const KM_THERMOCHEM_COUNT = {};\n", THERMOCHEM_DATA.len());
     let labels: Vec<String> = api_keys.iter().map(|f| (*f).to_string()).collect();
@@ -228,17 +308,10 @@ pub fn emit(src: &str, provenance: &str) -> Result<String, String> {
             &strings,
         )?);
     }
-    for field in THERMOCHEM_FIELDS {
+    for (j, field) in THERMOCHEM_FIELDS.iter().enumerate() {
         let mut doc = field_doc(src, anchor_t, field)?;
         let _ = write!(doc, "Indexed by THERMOCHEM_DATA row; mirrors `ThermochemData::{field}`.");
-        let col: Vec<f64> = THERMOCHEM_DATA
-            .iter()
-            .map(|d| match field {
-                "delta_hf_kj" => d.delta_hf_kj,
-                "delta_gf_kj" => d.delta_gf_kj,
-                _ => d.s_standard_j,
-            })
-            .collect();
+        let col: Vec<f64> = THERMOCHEM_DATA.iter().map(|d| port_formation_row(d)[j]).collect();
         out.push_str(&table(
             &format!("KM_THERMOCHEM_{}", field.to_ascii_uppercase()),
             &doc,

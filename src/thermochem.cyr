@@ -3,7 +3,8 @@
 # enthalpies, and the adiabatic flame temperature (port of rust-old/src/thermochem.rs).
 #
 # The data — struct KmShomate, the 76 THERMOCHEM_DATA rows and the 34 SHOMATE_DATA segments — is
-# src/thermochem_data.cyr (generated). Fallible functions return a value-form Result whose Err
+# src/thermochem_data.cyr (generated); 35 of the rows are later evaluations' than Rust's (ADR 0002 #43), so the
+# reaction sums with one of those species differ from Rust's. Fallible functions return a value-form Result whose Err
 # payload is a KM_ERR_* code. Every expression keeps Rust's operation order, so everything but
 # vant_hoff_k is + − × ÷ and bit-identical (class B); vant_hoff_k's one exp is the correctly rounded
 # _km_cr_exp (src/mathx.cyr, ADR 0006), so its class-C rows are compared exactly against the corrected

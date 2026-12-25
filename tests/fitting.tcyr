@@ -572,7 +572,7 @@ fn _t_cyrius_201_no_growth() {
     var round = 0;
     var u0 = 0;
     while (round < 4) {
-        if (round == 1) { u0 = alloc_used(); }
+        if (round == 1) { u0 = alloc_used() + _km_scratch_held(); }
         var r1, v1 = fit_arrhenius(ts, 40, ks, 40, &fit);
         var r2, v2 = fit_arrhenius(bad, 40, ks, 40, &fit);
         var r3, v3 = fit_arrhenius(ts, 40, ks, 40, 0);
@@ -587,7 +587,7 @@ fn _t_cyrius_201_no_growth() {
         assert(_km_scratch_claimed() == 0, "every slot given back");
         round = round + 1;
     }
-    assert_eq(alloc_used() - u0, 0, "three more rounds allocate nothing");
+    assert_eq(alloc_used() + _km_scratch_held() - u0, 0, "three more rounds allocate nothing");
 }
 
 # Runs every test group; returns the failure count from assert_summary().

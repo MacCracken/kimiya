@@ -47,7 +47,7 @@ fn main() {
     store64(&rr + 24, two);
     var th, vh = reaction_enthalpy(&pp, 2, &rr, 2);
     var dh: f64 = vh;
-    assert(is_ok(th) == 1 && dh > -802400.0 && dh < -802300.0, "thermochem (J/mol, ADR 0002 #1)");
+    assert(is_ok(th) == 1 && dh > -802700.0 && dh < -802600.0, "thermochem (J/mol, ADR 0002 #1)");
     var tf, vf = adiabatic_flame_temperature(dh, &pp, 3, 298.15);
     var tflame: f64 = vf;
     assert(is_ok(tf) == 1 && tflame > 2317.0 && tflame < 2337.0, "thermochem (flame, hisab EPSILON_F64)");

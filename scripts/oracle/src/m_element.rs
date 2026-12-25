@@ -96,7 +96,7 @@ fn element_row(m: &mut Module, name: &str, ins: &[Tok], el: Option<&Element>) {
         if w.to_bits() != e_.atomic_mass.to_bits() {
             let mut port = element_toks(el);
             port[3] = f(w);
-            let note = format!("ADR 0002 #41: with the CIAAW's abridged atomic weight the port returns {}", tokens_note(&port));
+            let note = format!("ADR 0002 #41: with the CIAAW's atomic weight the port returns {}", tokens_note(&port));
             m.row_noted(name, Class::A, ins, &outs, &note);
             return;
         }

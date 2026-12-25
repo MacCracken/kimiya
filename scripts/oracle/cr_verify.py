@@ -1180,7 +1180,7 @@ ARITY.update({27: 2, 28: 5, 29: 4, 30: 7, 31: 7, 32: 3})
 
 @functools.lru_cache(maxsize=1)
 def masses():
-    """src/element_data.cyr's KM_ELEMENT_ATOMIC_MASS (generated from the oracle), by atomic number."""
+    """src/element_data.cyr's KM_ELEMENT_ATOMIC_MASS (generated, ADR 0002 #41's weights), by atomic number."""
     import re
     src = (_ROOT / "src/element_data.cyr").read_text()
     block = src[src.index("var KM_ELEMENT_ATOMIC_MASS: f64[118] = {"):]

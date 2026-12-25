@@ -9,7 +9,8 @@ and no Python packages. Usage, from the repo root:
    all of them (Python's float() is correctly rounded, like rustc's literal conversion).
 3. src/constants.cyr: every `const KM_X = <decimal>;` is a positional decimal (no exponent,
    no hex), names its Rust path, and parses to that constant's golden bits (a `std::f64::consts`
-   one, 2.0.1's KM_PI, to Python's math value: it has no golden row).
+   one, 2.0.1's KM_PI, to Python's math value: it has no golden row; the Coulomb constant to 1/(4πε₀) with
+   CODATA 2022's ε₀, ADR 0002 #42).
 4. math.tsv, the exact functions, recomputed in Python with Rust's semantics: sqrt
    (math.sqrt is correctly rounded), abs, floor, trunc, round (half away from zero), min and
    max (a NaN operand is ignored; the sign of a zero result is unspecified in Rust, so only
@@ -24,8 +25,9 @@ and no Python packages. Usage, from the repo root:
    not correctly rounded gets an ADR 0006 correction (item 12).
 6. element.tsv against the ELEMENTS / ELEMENT_PROPERTIES literals parsed from
    rust-old/src/element.rs: every lookup_by_number and lookup_properties row (all 256 u8), every
-   lookup_by_symbol row (exact, case-sensitive match), and the generated KmElementCategory order.
-7. molecule.tsv recomputed from the Rust semantics with those masses: molecular weight summed in
+   lookup_by_symbol row (exact, case-sensitive match), and the generated KmElementCategory order. The
+   port's atomic weights are scripts/oracle/weights.tsv's (ADR 0002 #41), each its printed form's digits.
+7. molecule.tsv recomputed from the Rust semantics with Rust's masses, and the noted rows with the port's: molecular weight summed in
    atom order (bit-exact; Python floats are IEEE doubles), formula, saturating total_atoms, the
    InvalidElement errors, and the presets parsed from rust-old/src/molecule.rs.
 8. reaction.tsv, thermo.tsv, phase.tsv and gas.tsv (M2a), every row recomputed from Rust 1.2.0's
@@ -41,7 +43,8 @@ and no Python packages. Usage, from the repo root:
    polynomial, Rust's private Segments, and the flame temperature with hisab 1.4.0's newton_raphson and bisection
    transcribed. Each flame row's noted solver path must match the recomputation; each of Rust's typed flame
    constants must change some row when perturbed (the corpus pins it). src/thermochem_data.cyr is checked
-   against the literals.
+   against the literals and scripts/oracle/formation.tsv (ADR 0002 #43), whose rows' three numbers must agree with
+   one another through ΔG_f° = ΔH_f° - T·ΔS_f°.
 10. solution.tsv and electrochemistry.tsv (M3a), every row recomputed the same way: the weak acid / base
    charge-balance Newton transcribed (each row's noted exit path checked; CHARGE_BALANCE_REL_TOL must change some
    row when halved and when doubled; the 50-iteration cap is reported unobservable), ionic strength with Rust's
@@ -255,6 +258,12 @@ for p in sorted((root / "rust-old/src").glob("*.rs")):
         lit = m.group(2).replace("_", "")
         check(re.fullmatch(r"[0-9]+(\.[0-9]+)?([eE][-+]?[0-9]+)?", lit), f"{p.name}: {m.group(1)} = {m.group(2)} is not a literal")
         lits[f"{p.stem}::{m.group(1)}"] = float(lit)
+# ADR 0002 #42: the port's Coulomb constant is 1/(4πε₀) with CODATA 2022's ε₀ = 8.854 187 8188(14) × 10⁻¹² F/m, to one
+# decimal (its uncertainty is 1.4); Rust's 8987551792.3 is CODATA 2018's, by the same formula.
+PI_50 = Fraction("3.14159265358979323846264338327950288419716939937510")
+def coulomb_from(eps0): return float(round(1 / (4 * PI_50 * Fraction(eps0)), 1))
+KE_PORT = coulomb_from("8.8541878188e-12")
+check(KE_PORT == 8987551786.2 and coulomb_from("8.8541878128e-12") == lits["potential::COULOMB_CONSTANT"], "#42: 1/(4πε₀)")
 golden_consts = {}
 for fn, cls, ins, outs, where in R.get("constants", []):
     check(fn == "const" and cls == "A" and len(ins) == 1 and ins[0][0] == "s" and len(outs) == 1 and outs[0][0] == "f", f"{where}: shape")
@@ -264,6 +273,9 @@ for fn, cls, ins, outs, where in R.get("constants", []):
     check(path in lits, f"{where}: {path} is not a pub const f64 in rust-old/src")
     if path in lits:
         check(same(lits[path], outs[0][2]), f"{where}: {path} = {lits[path]!r}, golden {outs[0][1]!r}")
+    m42 = re.search(r"\[ADR 0002 #42: the port has CODATA 2022's Coulomb constant (\S+) \(f:([0-9a-f]{16})\)\]$", NOTES[where])
+    check((m42 is not None) == (path == "potential::COULOMB_CONSTANT"), f"{where}: the #42 note is missing or stray")
+    if m42: check(int(m42.group(2), 16) == f2b(KE_PORT) and float(m42.group(1)) == KE_PORT, f"{where}: the #42 note is not {KE_PORT!r}")
 missing = sorted(set(lits) - set(golden_consts))
 check(not missing, f"constants.tsv lacks {missing}")
 print(f"constants checked: {len(golden_consts)} rows against {len(lits)} Rust literals")
@@ -275,7 +287,8 @@ for m in re.finditer(r"^# Rust: kimiya::(\S+)\nconst (KM_[A-Z0-9_]+) = (.+);$", 
     path, name, lit = m.groups()
     check(name == "KM_" + path.split("::")[1], f"constants.cyr: {name} names kimiya::{path}")
     check(re.fullmatch(r"-?[0-9]+\.[0-9]+", lit), f"constants.cyr: {name} = {lit} is not a positional decimal")
-    check(path in golden_consts and f2b(float(lit)) == golden_consts.get(path), f"constants.cyr: {name} = {lit} is not the golden {path}")
+    want = f2b(KE_PORT) if path == "potential::COULOMB_CONSTANT" else golden_consts.get(path)
+    check(path in golden_consts and f2b(float(lit)) == want, f"constants.cyr: {name} = {lit} is not the golden {path} (or ADR 0002 #42's)")
     n += 1
 STD_CONSTS = {"PI": math.pi}  # Rust's std::f64::consts the port generates (2.0.1), against Python's values
 for m in re.finditer(r"^# Rust: std::f64::consts::(\S+)\nconst (KM_[A-Z0-9_]+) = (.+);$", cyr, re.M):
@@ -481,22 +494,45 @@ for b in literal_blocks("ELEMENT_PROPERTIES", "ElementProperties"):
                                        float(f_["electron_affinity"]), float(f_["covalent_radius_pm"]), states)
 check(sorted(ELEMS) == list(range(1, 119)), f"element.rs: ELEMENTS parsed as Z {sorted(ELEMS)[:3]}.. ({len(ELEMS)})")
 check(len(PROPS) == 32, f"element.rs: ELEMENT_PROPERTIES parsed as {len(PROPS)} rows")
-# ADR 0002 #41: the port's atomic weights of He and Be are the CIAAW's abridged values, 4.0026 ± 0.0001 and 9.0122 ± 0.0001
-# (https://www.ciaaw.org/abridged-atomic-weights.htm); Rust's literals lie outside those uncertainties.
-W41 = {2: 4.0026, 4: 9.0122}
-check(all(abs(Fraction(str(ELEMS[z][3])) - Fraction(str(w))) > Fraction(1, 10000) for z, w in W41.items()), "#41: a weight that needed no correction")
+# ADR 0002 #41: the port's atomic weights are the CIAAW's, read here from scripts/oracle/weights.tsv on their own (the
+# generator reads the same file; weight_sources.py holds it against the CIAAW's pages). Of the 118 elements 70 have one
+# standard atomic weight, whose digits are the port's value; 14 an interval, where the port keeps Rust's value, which is the
+# abridged one but for Cl and Ar; and 34 none, where Rust's mass number stays.
+W41, _kinds = {}, {"standard": 0, "interval": 0}
+for l in (root / "scripts/oracle/weights.tsv").read_text(encoding="utf-8").splitlines():
+    if not l or l.startswith("#"): continue
+    kind, z, sym, value, printed, abridged = l.split("\t")
+    z, w = int(z), Fraction(value)
+    _kinds[kind] += 1
+    check(z not in W41 and ELEMS[z][1] == sym, f"weights.tsv: Z = {z}, {sym}: twice, or not Rust's symbol")
+    amean, au = (Fraction(x) for x in abridged.replace(" ", "").split("±"))
+    if kind == "standard":
+        digits, unc = re.fullmatch(r"([\d. ]+)\((\d+)\)", printed).groups()
+        unc = int(unc) * Fraction(1, 10 ** len(digits.replace(" ", "").partition(".")[2]))
+        check(digits.replace(" ", "") == value, f"weights.tsv: {sym}: {value} is not the printed {printed}")
+        check(abs(w - amean) <= au and unc <= au, f"weights.tsv: {sym}: {printed} is not {abridged}'s full value")
+        check(abs(w - Fraction(str(ELEMS[z][3]))) <= Fraction(1, 1000), f"weights.tsv: {sym}: {value} is more than 0.001 from Rust's")
+    else:
+        lo, hi = (Fraction(x) for x in printed.replace(" ", "").strip("[]").split(","))
+        check(float(value) == ELEMS[z][3], f"weights.tsv: {sym}: {value} is not Rust's")
+        # The abridged value, which rounding puts just outside O's and Tl's intervals; Cl's and Ar's lie in theirs.
+        check(lo <= w <= hi if sym in ("Cl", "Ar") else w == amean, f"weights.tsv: {sym}: {value} against {printed} and {abridged}")
+    W41[z] = float(value)
+check(_kinds == {"standard": 70, "interval": 14}, f"weights.tsv: {_kinds}")
+check(all(ELEMS[z][3] == int(ELEMS[z][3]) for z in ELEMS if z not in W41), "weights.tsv: an element without a record whose weight is no mass number")
+check(sum(W41[z] != ELEMS[z][3] for z in W41) == 35, "weights.tsv: not 35 weights that differ from Rust's")
 def port_weight(z): return W41.get(z, ELEMS[z][3])
 _w = (root / "src/element_data.cyr").read_text()
 _w = _w[_w.index("var KM_ELEMENT_ATOMIC_MASS"):]
 check([float(x) for x in re.findall(r"^    ([\d.]+),", _w[:_w.index("\n};")], re.M)] == [port_weight(z) for z in range(1, 119)],
-      "element_data.cyr: KM_ELEMENT_ATOMIC_MASS is not Rust's literals with ADR 0002 #41's two")
-def check41(where, outs, port):
-    """A row is noted #41 exactly where the port's tokens are not the oracle's, and the note's tokens are the port's."""
+      "element_data.cyr: KM_ELEMENT_ATOMIC_MASS is not Rust's literals with ADR 0002 #41's")
+def check_noted(tag, where, outs, port):
+    """A row is noted `tag` exactly where the port's tokens are not the oracle's, and the note's tokens are the port's."""
     note = NOTES.get(where, "")
-    m = re.search(r"\[ADR 0002 #41: [^()]* \(([^()]*)\)\]$", note)
+    m = re.search(rf"\[ADR 0002 {tag}: .* \((.*)\)\]$", note)
     differs = not same_toks(outs, port)
-    check(("[ADR 0002 #41:" in note) == differs, f"{where}: the #41 note is {'missing' if differs else 'stray'}")
-    if differs: check(m is not None and same_toks([parse_tok(t, where) for t in m.group(1).split(" ")], port), f"{where}: the #41 note is not the port's result")
+    check((f"[ADR 0002 {tag}:" in note) == differs, f"{where}: the {tag} note is {'missing' if differs else 'stray'}")
+    if differs: check(m is not None and same_toks([parse_tok(t, where) for t in m.group(1).split(" ")], port), f"{where}: the {tag} note is not the port's result")
     return differs
 n41 = [0, 0]
 cats = re.findall(r"^    ([A-Z]\w+),$", esrc[esrc.index("pub enum ElementCategory {"):esrc.index("pub struct Element {")], re.M)
@@ -519,12 +555,12 @@ for fn, cls, ins, outs, where in R.get("element", []):
     if fn == "element::lookup_by_number":
         z = ins[0][1]
         check(same_toks(outs, element_out(ELEMS.get(z))), f"{where}: lookup_by_number({z})")
-        n41[0] += check41(where, outs, element_out(ELEMS[z][:3] + (port_weight(z),) + ELEMS[z][4:] if z in ELEMS else None))
+        n41[0] += check_noted("#41", where, outs, element_out(ELEMS[z][:3] + (port_weight(z),) + ELEMS[z][4:] if z in ELEMS else None))
     elif fn == "element::lookup_by_symbol":
         sym = ins[0][1]
         hit = next((e for e in ELEMS.values() if e[1] == sym), None)  # exact, case-sensitive
         check(same_toks(outs, element_out(hit)), f"{where}: lookup_by_symbol({sym!r})")
-        n41[0] += check41(where, outs, element_out(hit[:3] + (port_weight(hit[0]),) + hit[4:] if hit else None))
+        n41[0] += check_noted("#41", where, outs, element_out(hit[:3] + (port_weight(hit[0]),) + hit[4:] if hit else None))
     elif fn == "element::lookup_properties":
         z = ins[0][1]
         check(same_toks(outs, props_out(PROPS.get(z))), f"{where}: lookup_properties({z})")
@@ -578,7 +614,7 @@ for fn, cls, ins, outs, where in R.get("molecule", []):
             total = 0.0
             for z, c in pairs:
                 total += port_weight(z) * float(c)
-            n41[1] += check41(where, outs, [("f", total, f2b(total))])
+            n41[1] += check_noted("#41", where, outs, [("f", total, f2b(total))])
     elif fn == "Molecule::formula":
         check(cls == "A", f"{where}: class {cls}")
         if bad:
@@ -591,7 +627,7 @@ for fn, cls, ins, outs, where in R.get("molecule", []):
     else:
         check(False, f"{where}: molecule.tsv function {fn} has no rule here")
 print(f"molecule rows checked: {sum(mcount.values())} ({len(presets)} presets parsed from molecule.rs)")
-print(f"ADR 0002 #41: {n41[0]} element lookups and {n41[1]} molecular weights noted with the port's result on the CIAAW's He and Be")
+print(f"ADR 0002 #41: {n41[0]} element lookups and {n41[1]} molecular weights noted with the port's result on the CIAAW's atomic weights")
 
 # ── 8. M2a: reaction, thermo, phase, gas ────────────────────────────────────────────
 def recorded_platform(name):
@@ -977,6 +1013,48 @@ for f_, body in re.findall(r'\(\s*"([^"]+)",\s*Shomate \{(.*?)\},\s*\)', _litera
 check(len(SH) == 34, f"thermochem.rs: SHOMATE_DATA parsed as {len(SH)} rows")
 def tc_lookup(formula):
     return next((r for r in TC if r[0] == formula), None)
+# ADR 0002 #43: the port's formation table is Rust's with the rows of scripts/oracle/formation.tsv, read here on its own.
+# Every row's three numbers must be one another's: ΔG_f° = ΔH_f° − 298.15 K · ΔS_f°, with the elements' entropies of the same
+# table.
+F43 = {}
+for l in (root / "scripts/oracle/formation.tsv").read_text(encoding="utf-8").splitlines():
+    if not l or l.startswith("#"): continue
+    kind, f_, hf, gf, s0, how, source = l.split("\t")
+    check(kind == "formation" and how in ("printed", "worked") and source, f"formation.tsv: {l!r}")
+    check(tc_lookup(f_) is not None and f_ not in F43, f"formation.tsv: {f_}: no row of Rust's table, or a second record")
+    F43[f_] = ([float(hf), float(gf), float(s0)], how)
+check(list(F43) == [r[0] for r in TC if r[0] in F43] and len(F43) == 35, f"formation.tsv: {len(F43)} rows, or out of the table's order")
+TC_PORT = [(f_, n, F43[f_][0] if f_ in F43 else v) for f_, n, v in TC]
+check(all(p != r for p, r in zip(TC_PORT, TC) if p[0] in F43), "formation.tsv: a row that is Rust's own")
+def tc_port_lookup(formula):
+    return next((r for r in TC_PORT if r[0] == formula), None)
+def tc_atoms(formula):
+    """`C6H12O6(s)` → {"C": 6, "H": 12, "O": 6}."""
+    body, out = re.sub(r"\((g|l|s|graphite|rhombic|white)\)$", "", formula), {}
+    check(re.fullmatch(r"([A-Z][a-z]?\d*)+", body), f"THERMOCHEM_DATA: {formula!r} does not parse")
+    for el, k in re.findall(r"([A-Z][a-z]?)(\d*)", body): out[el] = out.get(el, 0) + int(k or 1)
+    return out
+def tc_gap(table, row):
+    """ΔG_f° − (ΔH_f° − 298.15 K · ΔS_f°) of a row in kJ/mol, exactly on the decimals; None for an element."""
+    entropy = {}
+    for f_, _, (h, g, s0) in table:
+        at = tc_atoms(f_)
+        if len(at) == 1 and h == g == 0.0:
+            (el, k), = at.items()
+            entropy[el] = Fraction(str(s0)) / k
+    f_, _, v = row
+    h, g, s0 = (Fraction(str(x)) for x in v)
+    if h == g == 0: return None
+    return g - (h - Fraction("298.15") * (s0 - sum(k * entropy[el] for el, k in tc_atoms(f_).items())) / 1000)
+_gaps = {r[0]: tc_gap(TC_PORT, r) for r in TC_PORT}
+for f_, gap in _gaps.items():
+    if gap is None: continue
+    bound = Fraction(1, 5) if f_ not in F43 else Fraction(1, 100) if F43[f_][1] == "worked" else Fraction(1, 10)
+    check(abs(gap) <= bound, f"THERMOCHEM_DATA of the port: {f_}: ΔG_f° is {float(gap):+.3f} kJ/mol from ΔH_f° − T·ΔS_f°")
+_rgaps = {r[0]: tc_gap(TC, r) for r in TC}
+print(f"thermochem: ADR 0002 #43: {len(F43)} formation rows from formation.tsv; ΔG_f° against ΔH_f° − T·ΔS_f° over "
+      f"{sum(g is not None for g in _gaps.values())} compounds: at most {float(max(abs(g) for g in _gaps.values() if g is not None)):.3f} kJ/mol "
+      f"(Rust's table: {float(max(abs(g) for g in _rgaps.values() if g is not None)):.3f})")
 def sh_lookup(formula):
     return next((c for f_, c in SH if f_ == formula), None)
 def sh_lookup_at(formula, t):
@@ -1016,17 +1094,17 @@ def seg_dh(run, t1, t2):
         if upper >= hi: break
         lower = upper
     return sign * total
-def r_sum_property(species, col):
+def r_sum_property(species, col, tc=None):
     total = 0.0                # sum_property starts from +0.0 and uses `+=` (not .sum())
     for f_, c in species:
-        row = tc_lookup(f_)
+        row = (tc or tc_lookup)(f_)
         if row is None: return Err("InvalidReaction")
         total += c * row[2][col]
     return total
-def r_reaction(prod, reac, col, factor):
-    sp_, sr = r_sum_property(prod, col), None
+def r_reaction(prod, reac, col, factor, tc=None):
+    sp_, sr = r_sum_property(prod, col, tc), None
     if isinstance(sp_, Err): return sp_
-    sr = r_sum_property(reac, col)
+    sr = r_sum_property(reac, col, tc)
     if isinstance(sr, Err): return sr
     d = sp_ - sr
     return d * 1000.0 if factor else d     # ADR 0002 #1: the port's J/mol, the oracle's kJ × 1000.0
@@ -1588,12 +1666,13 @@ def total_key(x):
     b = f2b(x)
     s = b - (1 << 64) if b >> 63 else b
     return s ^ 0x7FFFFFFFFFFFFFFF if s < 0 else s
-def r_pattern(atoms, prune=None, report=None, width=None, ties_reversed=False, table=None, weigh=lambda z: ELEMS[z][3]):
+def r_pattern(atoms, prune=None, report=None, width=None, ties_reversed=False, table=None):
     """Rust's isotope_pattern: the pruned convolution with a stable sort (Python's is stable) on total_cmp's key.
     ties_reversed puts equal masses in the reverse order (an unstable sort's possible result), for the check that the
-    corpus pins the stable order. table is the isotope table, z → [(mass, abundance)]: Rust's literal by default,
-    S_ISO_NEW for the port's (ADR 0002 #23)."""
+    corpus pins the stable order. table is the isotope table, z → [(mass, abundance)]: Rust's literal by default, with
+    Rust's atomic weights for the elements that it lacks; S_ISO_NEW for the port's (ADR 0002 #23), with the port's (#41)."""
     table = S_ISO if table is None else table
+    weigh = port_weight if table is S_ISO_NEW else lambda z: ELEMS[z][3]
     prune = S_PRUNE if prune is None else prune
     report = S_REPORT if report is None else report
     width = S_BIN if width is None else width
@@ -1893,6 +1972,7 @@ m2a_counts = {}
 shape_only = 0
 sens = {}       # fn -> [S, rows nudged, branch flips, worst row]
 sens_rows = {}  # fn -> [(row S, branch flips, a nudged result is subnormal, inputs)] (M3b: the rows past K = 64)
+n43 = [0, 0]      # THERMOCHEM_DATA and lookup_thermochem rows noted with ADR 0002 #43's row
 flame_paths = {}  # "newton" / "bisection" / "err" -> rows
 for mod in ("reaction", "thermo", "phase", "gas", "thermochem", "solution", "electrochemistry", "kinetics", "nuclear",
             "potential", "spectroscopy"):
@@ -1905,6 +1985,7 @@ for mod in ("reaction", "thermo", "phase", "gas", "thermochem", "solution", "ele
             k = ins[0][1]
             want = tc_toks(TC[k]) if 0 <= k < len(TC) else []
             check(cls == "A" and toks_equal(outs, want), f"{where}: THERMOCHEM_DATA[{k}]")
+            if 0 <= k < len(TC): n43[0] += check_noted("#43", where, outs, tc_toks(TC_PORT[k]))
             continue
         if fn == "thermochem::SHOMATE_DATA[]":
             k = ins[0][1]
@@ -1920,6 +2001,8 @@ for mod in ("reaction", "thermo", "phase", "gas", "thermochem", "solution", "ele
                 hit = sh_lookup(name_) if fn == "thermochem::lookup_shomate" else sh_lookup_at(name_, ins[1][1])
                 want = [("n", "", None)] if hit is None else sh_toks(hit)
             check(cls == "A" and toks_equal(outs, want), f"{where}: {fn}({name_!r})")
+            if fn == "thermochem::lookup_thermochem" and hit is not None:
+                n43[1] += check_noted("#43", where, outs, tc_toks(tc_port_lookup(name_)))
             continue
         if fn == "phase::ANTOINE_DATA[]":
             k = ins[0][1]
@@ -1976,8 +2059,9 @@ for mod in ("reaction", "thermo", "phase", "gas", "thermochem", "solution", "ele
         if fn in ("thermochem::reaction_enthalpy", "thermochem::reaction_gibbs_energy"):
             adr1 = "[J/mol: the oracle's kJ/mol result × 1000.0 (ADR 0002 #1)]"
             nt_ = NOTES.get(where, "")
-            check(nt_.endswith(adr1) or (adr1 + " [ADR 0002 #33: " in nt_ and nt_.endswith(")]")),
-                  f"{where}: {fn} row note does not say ADR 0002 #1's × 1000 (then, at most, ADR 0002 #33's value)")
+            second = any(adr1 + f" [ADR 0002 #{k}: " in nt_ for k in (33, 43)) and nt_.endswith(")]")
+            check(nt_.endswith(adr1) or second,
+                  f"{where}: {fn} row note does not say ADR 0002 #1's × 1000 (then, at most, ADR 0002 #33's or #43's value)")
         if cls == "C" and not LIBM_EXACT:
             check(toks_shape(outs, want), f"{where}: {fn}{tuple(a)} -> {outs}, recomputed {base!r}")
             shape_only += 1
@@ -2131,13 +2215,13 @@ for prefix, want in (("KM_THERMOCHEM_FORMULA", [r[0] for r in TC]), ("KM_THERMOC
     got_s, one_each = cyr_strings(prefix)
     check(got_s == want and one_each, f"thermochem_data.cyr: the {prefix} blob is not thermochem.rs's strings")
 for k, col in enumerate(("DELTA_HF_KJ", "DELTA_GF_KJ", "S_STANDARD_J")):
-    check(cyr_col(f"KM_THERMOCHEM_{col}") == [r[2][k] for r in TC], f"thermochem_data.cyr: KM_THERMOCHEM_{col}")
+    check(cyr_col(f"KM_THERMOCHEM_{col}") == [r[2][k] for r in TC_PORT], f"thermochem_data.cyr: KM_THERMOCHEM_{col}")
 for k, fld in enumerate(SH_FIELDS):
     check(cyr_col(f"KM_SHOMATE_{fld.upper()}") == [c[k] for _, c in SH], f"thermochem_data.cyr: KM_SHOMATE_{fld.upper()}")
 sm = re.search(r"^struct KmShomate \{(.*?)\n\}", ttext, re.M | re.S)
 check(sm is not None and re.findall(r"^\s+(\w+): f64;", sm.group(1), re.M) == list(SH_FIELDS),
       "thermochem_data.cyr: struct KmShomate is not Shomate's fields in order")
-print("thermochem_data.cyr tables checked against thermochem.rs (76 + 34 rows, 3 string blobs, 10 f64 columns)")
+print("thermochem_data.cyr tables checked against thermochem.rs and formation.tsv (76 + 34 rows, 3 string blobs, 10 f64 columns)")
 
 # src/electrochemistry_data.cyr against the Rust literal (M3a).
 etext = (root / "src/electrochemistry_data.cyr").read_text()
@@ -2517,7 +2601,8 @@ check(got_s == [r[0] for r in I_RADII] and one_each, f"{rel_i}: the symbol blob 
 check(cyr_col_in(itext, rel_i, "KM_IONIC_RADII_CHARGE", int) == [r[1] for r in I_RADII], f"{rel_i}: charges")
 check(cyr_col_in(itext, rel_i, "KM_IONIC_RADII_COORDINATION", int) == [r[2] for r in I_RADII], f"{rel_i}: coordination")
 check(cyr_col_in(itext, rel_i, "KM_IONIC_RADII_RADIUS_PM") == [r[3] for r in I_RADII], f"{rel_i}: radii")
-check("Shannon (1976) lists Sn²⁺ only at CN 8." in itext, f"{rel_i}: the literal's Sn²⁺ note is not carried")
+check("Shannon (1976) has no radius of Sn²⁺" in itext and "Shannon lists only for" not in itext and "lists Sn²⁺ only" not in itext,
+      f"{rel_i}: the comment on Sn²⁺ is Rust's, which the cited paper denies")
 print(f"{rel_i} checked against inorganic.rs (KmLigand, field strengths, the 4 d-electron tables, 10 constants, "
       f"30 IONIC_RADII rows: symbol blob, charge, coordination, radius)")
 # ── 15. nuclear.tsv (M4c): beyond the row recomputation ─────────────────────────────────
@@ -3171,7 +3256,7 @@ P23_RE = re.compile(r"\[ADR 0002 #23: with the AME2020 masses and the TICE 2009 
                     r"(\[\d+\]|Err\(\w+\))(?:, [^()]*)? \(([^()]*)\)\]$")
 def port23(fn, ins):
     if fn == "spectroscopy::isotope_abundances": return Pairs(S_ISO_NEW.get(ins[0][1], []))
-    return r_pattern(pattern_atoms(ins), table=S_ISO_NEW, weigh=port_weight)          # and ADR 0002 #41's weights
+    return r_pattern(pattern_atoms(ins), table=S_ISO_NEW)
 def expect23(fn, ins, outs, where):
     """The port's expected tokens for an isotope row: the #23 note's where there is one, else the oracle's outputs."""
     m = P23_RE.search(NOTES.get(where, ""))
@@ -4520,7 +4605,11 @@ def b3_pr_coef(tc, pc, om, t):
     kappa = (U(0.37464) + U(1.54226) * o) - U(0.26992) * o * o
     u = U(1.0) + kappa * (U(1.0) - (U(t) / tcu).sqrt())
     return a * (u * u), b
-def b3_port(fn, a):
+B3_KE = ("potential::coulomb", "potential::coulomb_force", "inorganic::born_lande_lattice_energy")   # they have k_e: ADR 0002 #42
+HOW42 = "the value on CODATA 2022's Coulomb constant"
+def b3_port(fn, a, ke=None):
+    """The port's result; for B3_KE's functions on `ke`, by default the port's constant."""
+    if ke is None: ke = KE_PORT
     e = b3_valid(fn, a)
     if e is not None: return e
     if fn in ("gas::ideal_gas_pressure", "gas::ideal_gas_volume"): return b1_mono([a[0], R_GAS, a[1]], [a[2]])
@@ -4528,8 +4617,8 @@ def b3_port(fn, a):
     if fn in ("potential::coulomb", "potential::coulomb_force"):
         q1, q2, r = a
         den = [r] if fn == "potential::coulomb" else [r, r]
-        if not (is_finite(q1) and is_finite(q2)): return dv(KE_POT * q1 * q2, r if len(den) == 1 else r * r)
-        return b1_mono([KE_POT, q1, q2], den)
+        if not (is_finite(q1) and is_finite(q2)): return dv(ke * q1 * q2, r if len(den) == 1 else r * r)
+        return b1_mono([ke, q1, q2], den)
     if fn == "potential::morse_width_parameter": return b3_width(*a)
     with MPFR.unbounded():
         if fn == "gas::van_der_waals_pressure":
@@ -4560,7 +4649,7 @@ def b3_port(fn, a):
             return MPFR.ux_mul_final(U(4.0) * U(e_), sr6 * sr6 - sr6)
         if fn == "inorganic::born_lande_lattice_energy":
             mm, zc, za, r0, n = a
-            u = U(-KE) * U(NA) * U(mm) * U(float(zc)) * U(float(za)) * U(QE) * U(QE) / U(r0)
+            u = U(-ke) * U(NA) * U(mm) * U(float(zc)) * U(float(za)) * U(QE) * U(QE) / U(r0)
             return MPFR.ux_mul_final(u, U(1.0) - U(1.0) / U(n))
         z, n, m = a
         md = U(float(z)) * U(M_H) + U(float(n)) * U(M_N) - U(m)
@@ -4636,7 +4725,8 @@ def b3_in_range(fn, a):
     md = t3a(t3a(t3m(float(z) * M_H, float(z)) + t3m(float(n) * M_N, float(n))) - m)
     t3m(md * AMU_MEV, md)
     return not OOR[0]
-B3_RE = re.compile(r"\[ADR 0002 #(31|32): the port returns (.+) = (\S+) \((f|E):([0-9A-Za-z]+)\)\]$")
+B3_RE = re.compile(r"\[ADR 0002 #(31|32|42): the port returns (.+) = (\S+) \((f|E):([0-9A-Za-z]+)\)\]$")
+b3_42 = {fn: 0 for fn in B3_KE}                      # rows noted #42: Rust's bits on Rust's k_e, the port's own k_e
 b3_n = {fn: [0, 0, 0, 0, 0] for fn in B3_HOW}        # rows (non-Err for either), noted, in range, qualitative, Err flips
 b3_cov = {"53-bit midpoint": 0, "subnormal result": 0, "subnormal tie": 0, "Rust 0, ±∞ or NaN, the value representable": 0,
           "Rust's special differs, the value out of range": 0, "Rust's NaN, the value ±∞": 0,
@@ -4657,16 +4747,19 @@ for mod_ in ("gas", "potential", "inorganic", "nuclear"):
         a = fl(ins)
         port = b3_port(fn, a)
         note = NOTES.get(where, "")
-        noted = f"[ADR 0002 #{adr}:" in note
         pt = out_toks(port)
         differs = not toks_equal(pt, outs)
-        check(noted == differs, f"{where}: {fn}{tuple(a)}: the port's {pt} vs the oracle's {outs}: the #{adr} note is "
-              f"{'missing' if differs else 'stray'}")
+        if fn in B3_KE and differs and toks_equal(out_toks(b3_port(fn, a, KE)), outs):
+            adr, how = 42, HOW42                          # Rust's own value but for the constant
+            b3_42[fn] += 1
+        noted = f"[ADR 0002 #{adr}:" in note
+        check(noted == differs and note.count("[ADR 0002 #") == noted, f"{where}: {fn}{tuple(a)}: the port's {pt} vs the "
+              f"oracle's {outs}: the #{adr} note is {'missing' if differs else 'stray'}, or another is")
         oerr = outs[0][0] == "E"
         if isinstance(port, Err) and oerr: continue
         b3_n[fn][0] += 1
         if noted:
-            b3_n[fn][1] += 1
+            b3_n[fn][1] += adr != 42
             mm_ = B3_RE.search(note)
             if isinstance(port, Err):
                 ok_ = mm_ is not None and mm_.group(3) == "Err(InvalidInput)" and mm_.group(4) == "E" and mm_.group(5) == \
@@ -4686,8 +4779,8 @@ for mod_ in ("gas", "potential", "inorganic", "nuclear"):
         if fn in B3_UX:
             inr = b3_in_range(fn, a)
             b3_n[fn][2] += inr
-            check(not (inr and noted), f"{where}: {fn}{tuple(a)}: Rust's chain stays in the normal range, so its bits are "
-                  f"the port's, but the row is noted")
+            check(not (inr and noted and adr != 42), f"{where}: {fn}{tuple(a)}: Rust's chain stays in the normal range, so "
+                  f"its bits are the port's, but the row is noted")
         o = outs[0][1]
         if (o == 0.0 or not math.isfinite(o)) and not same_bits(o, port):
             zero_in = any(isinstance(v, float) and v == 0.0 for v in a)
@@ -4762,7 +4855,7 @@ for mod_ in ("gas", "potential", "inorganic", "nuclear"):
             if fn.startswith("potential::") and not all(is_finite(v) for v in a): continue
             if fn in ("gas::ideal_gas_pressure", "gas::ideal_gas_volume"): num, den = [a[0], R_GAS, a[1]], [a[2]]
             elif fn == "gas::gas_density": num, den = [a[0], a[1]], [R_GAS, a[2]]
-            else: num, den = [KE_POT, a[0], a[1]], [a[2]] if fn == "potential::coulomb" else [a[2], a[2]]
+            else: num, den = [KE_PORT, a[0], a[1]], [a[2]] if fn == "potential::coulomb" else [a[2], a[2]]
             if any(v == 0.0 for v in num): continue
             q = Fraction(1)
             for v in num: q *= abs(Fraction(v))
@@ -4778,6 +4871,8 @@ for fn, (ok_, nt, inr, ql, fl_) in b3_n.items():
     print(f"{fn.split('::')[0]}: ADR 0002 #{B3_HOW[fn][0]}: {fn.split('::')[1]}: {nt} of {ok_} rows noted with the port's "
           f"result ({ql} where Rust's is 0, ±∞ or NaN and the value representable){extra}")
     check(nt > 0, f"{fn}: no noted row")
+print(f"ADR 0002 #42: rows whose only difference is the Coulomb constant: {b3_42}")
+check(all(v > 0 for v in b3_42.values()), "#42: a function without a row")
 print(f"ADR 0002 #31, #32 hard rows: {b3_cov}")
 print(f"ADR 0002 #32's folds and checks: {b3_fold}")
 check(all(v > 0 for k, v in b3_cov.items() if "out of range" not in k), f"B3: a hard-row class has no golden row: {b3_cov}")
@@ -4831,8 +4926,10 @@ def b4_species(ins):
     prod, k = species_at(ins, 0)
     reac, _ = species_at(ins, k)
     return prod, reac
-def b4_port(fn, ins):
-    """The port's result of the row (a double, or Err)."""
+HOW43 = "the sum over the later evaluations' formation rows"
+def b4_port(fn, ins, tc=None):
+    """The port's result of the row (a double, or Err); a reaction sum's over the table `tc` looks up in, by default the port's."""
+    if tc is None: tc = tc_port_lookup
     if fn == "thermo::hess_law":
         xs = slice_args(ins)[0]
         return MPFR.ux_sum_final(xs) if all(map(math.isfinite, xs)) else r_sum(xs)
@@ -4854,10 +4951,10 @@ def b4_port(fn, ins):
         col = B4_COL[fn]
         for f_, _ in prod + reac:
             if tc_lookup(f_) is None: return Err("InvalidReaction")
-        if not all(math.isfinite(c) for _, c in prod + reac): return r_reaction(prod, reac, col, col != 2)
+        if not all(math.isfinite(c) for _, c in prod + reac): return r_reaction(prod, reac, col, col != 2, tc)
         with MPFR.unbounded():
-            sp_ = MPFR.ux_sum([U(c) * U(tc_lookup(f_)[2][col]) for f_, c in prod], 0.0)
-            sr = MPFR.ux_sum([U(c) * U(tc_lookup(f_)[2][col]) for f_, c in reac], 0.0)
+            sp_ = MPFR.ux_sum([U(c) * U(tc(f_)[2][col]) for f_, c in prod], 0.0)
+            sr = MPFR.ux_sum([U(c) * U(tc(f_)[2][col]) for f_, c in reac], 0.0)
             return MPFR.ux_sub_final(sp_, sr) if col == 2 else MPFR.ux_mul_final(sp_ - sr, U(1000.0))
     a = fl(ins)
     if fn == "inorganic::born_haber_lattice_energy":
@@ -4987,8 +5084,9 @@ def b4_lemma(fn, ins):
                 if not math.isfinite(acc): return True, False
                 if not ux.is_f64(acc): return False, True
     return True, True
-B4_RE = re.compile(r"\[ADR 0002 #(33|34): the port returns (.+) = (\S+) \(f:([0-9a-f]{16})\)\]$")
+B4_RE = re.compile(r"\[ADR 0002 #(33|34|43): the port returns (.+) = (\S+) \(f:([0-9a-f]{16})\)\]$")
 B4_ADR1 = "[J/mol: the oracle's kJ/mol result × 1000.0 (ADR 0002 #1)]"
+b4_43 = {fn: 0 for fn in B4_COL}                    # rows noted #43: Rust's bits on Rust's table, the port's own rows
 b4_n = {fn: [0, 0, 0] for fn in B4_HOW}             # rows with a value (either side), noted, Rust's chain in range
 b4_cov = {"Rust 0, ±∞ or NaN, the value representable": 0, "Rust's NaN, the value ±∞": 0,
           "Rust's special differs, the value out of range": 0, "a signed zero differs": 0,
@@ -5001,17 +5099,20 @@ for mod_ in ("thermo", "thermochem", "nuclear", "solution", "inorganic", "reacti
         adr, how = B4_HOW[fn]
         port = b4_port(fn, ins)
         note = NOTES.get(where, "")
-        noted = f"[ADR 0002 #{adr}:" in note
         pt = out_toks(port)
         differs = not toks_equal(pt, outs)
-        check(noted == differs, f"{where}: {fn}: the port's {pt} vs the oracle's {outs}: the #{adr} note is "
-              f"{'missing' if differs else 'stray'}")
+        if fn in B4_COL and differs and toks_equal(out_toks(b4_port(fn, ins, tc_lookup)), outs):
+            adr, how = 43, HOW43                          # Rust's own value but for the formation rows
+            b4_43[fn] += 1
+        noted = f"[ADR 0002 #{adr}:" in note
+        check(noted == differs and note.count("[ADR 0002 #") == noted, f"{where}: {fn}: the port's {pt} vs the oracle's "
+              f"{outs}: the #{adr} note is {'missing' if differs else 'stray'}, or another is")
         if fn in ("thermochem::reaction_enthalpy", "thermochem::reaction_gibbs_energy") and noted:
-            check(B4_ADR1 + " [ADR 0002 #33: " in note, f"{where}: {fn}'s #33 note does not follow ADR 0002 #1's")
+            check(B4_ADR1 + f" [ADR 0002 #{adr}: " in note, f"{where}: {fn}'s #{adr} note does not follow ADR 0002 #1's")
         if isinstance(port, Err): continue
         b4_n[fn][0] += 1
         if noted:
-            b4_n[fn][1] += 1
+            b4_n[fn][1] += adr != 43
             mm_ = B4_RE.search(note)
             check(mm_ is not None and int(mm_.group(1)) == adr and mm_.group(2) == how and int(mm_.group(4), 16) == f2b(port)
                   and same_bits(float(mm_.group(3)), port), f"{where}: the #{adr} note does not name {how} = {port!r}")
@@ -5019,13 +5120,13 @@ for mod_ in ("thermo", "thermochem", "nuclear", "solution", "inorganic", "reacti
         if fin:
             inr = b4_in_range(fn, ins)
             b4_n[fn][2] += inr
-            check(not (inr and noted), f"{where}: {fn}: Rust's chain stays in the normal range, so its bits are the "
-                  f"port's, but the row is noted")
+            check(not (inr and noted and adr != 43), f"{where}: {fn}: Rust's chain stays in the normal range, so its bits "
+                  f"are the port's, but the row is noted")
         if fin and fn in ("thermo::hess_law", "thermo::enthalpy_from_formation", "nuclear::q_value"):
             ok_, checked = b4_lemma(fn, ins)
             check(ok_, f"{where}: {fn}: a finite partial sum of doubles is not the unbounded one (the lemma)")
             b4_pure[0 if checked else 1] += 1
-        if not noted: continue
+        if not noted or adr == 43: continue
         o = outs[0][1]
         if o == 0.0 and port == 0.0:
             b4_cov["a signed zero differs"] += 1
@@ -5074,6 +5175,9 @@ for fn, (ok_, nt, inr) in b4_n.items():
     print(f"{fn.split('::')[0]}: ADR 0002 #{B4_HOW[fn][0]}: {fn.split('::')[1]}: {nt} of {ok_} rows with a value noted "
           f"with the port's, {inr} with Rust's chain in the normal range (all unnoted, Rust's bits)")
     check(nt > 0, f"{fn}: no noted row")
+print(f"ADR 0002 #43: {n43[0]} table rows and {n43[1]} lookups noted with the port's row; reaction sums whose only difference is the "
+      f"table: {b4_43}")
+check(n43[0] == 35 and all(v > 0 for v in b4_43.values()), "#43: a table row or a sum without its rows")
 print(f"ADR 0002 #33, #34 noted rows: {b4_cov}")
 print(f"ADR 0002 #33's lemma: {b4_pure[0]} pure-sum rows with finite inputs and finite sums checked partial sum by "
       f"partial sum against MPFR, {b4_pure[1]} with a sum past DBL_MAX")
@@ -5933,7 +6037,7 @@ def h_dopri45(f, t0, y0, t_end, tol, h_init):
     DP_STEPS[0] = max(DP_STEPS[0], it + 1)
     if abs(t - t_end) > h * 0.01: return Err("NoConvergence")
     return tr
-HISAB_EPS = b2f(0x3D719799812DEA11)    # hisab's EPSILON_F64 (1.4.0: crate::EPSILON_F64; 3.4.1: the same bits)
+HISAB_EPS = b2f(0x3D719799812DEA11)    # hisab's EPSILON_F64 (1.4.0: crate::EPSILON_F64; 3.6.0: the same bits)
 check(HISAB_EPS == 1e-12, "hisab's EPSILON_F64 is not 1e-12")
 def h_gaussian_elimination(mat):
     n = len(mat)

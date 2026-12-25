@@ -49,8 +49,8 @@ use std::hint::black_box as bb;
 use crate::audit;
 use crate::grids::{EXP_SUBNORMAL_X, Rng, specials, subnormal_prefactors};
 use crate::m_reaction::{edges, res};
-use crate::t_thermochem::shomate_fields;
-use crate::tsv::{Class, Module, Tok, f, i, s};
+use crate::t_thermochem::{port_formation_row, shomate_fields};
+use crate::tsv::{Class, Module, Tok, f, i, s, tokens_note};
 use kimiya::element::GAS_CONSTANT;
 use kimiya::error::KimiyaError;
 use kimiya::thermochem::{
@@ -491,8 +491,19 @@ pub fn emit() -> Module {
     let row_toks = |d: &kimiya::thermochem::ThermochemData| {
         vec![s(d.formula), s(d.name), f(d.delta_hf_kj), f(d.delta_gf_kj), f(d.s_standard_j)]
     };
+    // ADR 0002 #43: a row that a later evaluation replaces is noted with the port's
+    let formation_row = |m: &mut Module, name: &str, ins: &[Tok], d: &kimiya::thermochem::ThermochemData| {
+        let port = port_formation_row(d);
+        if port == [d.delta_hf_kj, d.delta_gf_kj, d.s_standard_j] {
+            m.row(name, Class::A, ins, &row_toks(d));
+        } else {
+            let toks = [s(d.formula), s(d.name), f(port[0]), f(port[1]), f(port[2])];
+            let note = format!("ADR 0002 #43: later evaluations give {}", tokens_note(&toks));
+            m.row_noted(name, Class::A, ins, &row_toks(d), &note);
+        }
+    };
     for (k, d) in THERMOCHEM_DATA.iter().enumerate() {
-        m.row("thermochem::THERMOCHEM_DATA[]", Class::A, &[i(i64::try_from(k).unwrap_or(-1))], &row_toks(d));
+        formation_row(&mut m, "thermochem::THERMOCHEM_DATA[]", &[i(i64::try_from(k).unwrap_or(-1))], d);
     }
     m.row("thermochem::SHOMATE_DATA", Class::A, &[], &[Tok::V(SHOMATE_DATA.len())]);
     for (k, (fo, x)) in SHOMATE_DATA.iter().enumerate() {
@@ -521,8 +532,10 @@ pub fn emit() -> Module {
     );
     names.push("H".repeat(300));
     for n in &names {
-        let out = lookup_thermochem(bb(n)).map_or_else(|| vec![Tok::None], row_toks);
-        m.row("thermochem::lookup_thermochem", Class::A, &[s(n.clone())], &out);
+        match lookup_thermochem(bb(n)) {
+            Some(d) => formation_row(&mut m, "thermochem::lookup_thermochem", &[s(n.clone())], d),
+            None => m.row("thermochem::lookup_thermochem", Class::A, &[s(n.clone())], &[Tok::None]),
+        }
         let out = opt_shomate(lookup_shomate(bb(n)));
         m.row("thermochem::lookup_shomate", Class::A, &[s(n.clone())], &out);
     }

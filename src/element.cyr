@@ -108,9 +108,10 @@ fn element_name(h): i64 {
     return &_KM_ELEMENT_NAME_BYTES + _KM_ELEMENT_NAME_OFF[row];
 }
 
-# Standard atomic weight in g/mol (IUPAC/CIAAW abridged or conventional value; the mass number
-# of a long-lived isotope for elements without stable isotopes); NaN for an invalid handle.
-# Mirrors `Element::atomic_mass`.
+# Atomic weight in g/mol: the CIAAW's standard atomic weight with all its digits where the element
+# has a single one, one conventional value for the 14 that have an interval, and the mass
+# number of a long-lived isotope where there is no standard atomic weight; NaN for an invalid
+# handle. Mirrors `Element::atomic_mass`, with ADR 0002 #41's weights.
 #must_use
 fn element_atomic_mass(h): f64 {
     var row = _km_element_row(h);

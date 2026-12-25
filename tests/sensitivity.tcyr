@@ -1,6 +1,6 @@
 # sensitivity.tcyr — the tests of rust-old/src/sensitivity.rs, ported one for one (each test_group is the Rust test's
 # name; all 8), and Cyrius-only groups for ADR 0002 #2's validation and the reverse sweep's zero rule, and for
-# compute_gradient on hisab 3.4.1's tape. Adaptations: a gradient is the caller's buffer of two or three f64 behind a
+# compute_gradient on hisab 3.6.0's tape. Adaptations: a gradient is the caller's buffer of two or three f64 behind a
 # Result (ADR 0002 #2); `invalid_input_gives_non_finite_gradients` asserts the port's Err for those inputs (with its
 # code) where Rust asserts a non-finite entry; the closure of `custom_gradient` is tests/sens_functions.cyr's `quad`
 # on a caller's tape. The golden corpus separately checks every function over its grid (tests/parity.tcyr).
@@ -246,7 +246,7 @@ fn _t_cyrius_adr2_zero_rule() {
     assert(is_ok(t2) == 1 && _km_bits(n1) == 0, "∂E/∂T at Q = 1 is +0");
 }
 
-# compute_gradient on hisab 3.4.1's tape: the Cyrius-only Errs (null pointers, a negative count, a tape too small for
+# compute_gradient on hisab 3.6.0's tape: the Cyrius-only Errs (null pointers, a negative count, a tape too small for
 # the parameters, one that fills while f builds), no parameters, an unused parameter's 0, the heap index table past 64
 # parameters, and the tape reused across calls.
 fn _t_cyrius_compute_gradient_tape() {
@@ -338,7 +338,7 @@ fn _t_cyrius_201_no_growth() {
     var round = 0;
     var u0 = 0;
     while (round < 4) {
-        if (round == 1) { u0 = alloc_used(); }
+        if (round == 1) { u0 = alloc_used() + _km_scratch_held(); }
         var t1, v1 = compute_gradient(&_sf_sum_squares, 0, tape, p, 100, g);
         var t2, v2 = compute_gradient(&_sf_sum_squares, 0, small, p, 100, g);
         var g7: f64 = load64(g + 56);
@@ -347,7 +347,7 @@ fn _t_cyrius_201_no_growth() {
         assert(_km_scratch_claimed() == 0, "every slot given back");
         round = round + 1;
     }
-    assert_eq(alloc_used() - u0, 0, "three more rounds allocate nothing");
+    assert_eq(alloc_used() + _km_scratch_held() - u0, 0, "three more rounds allocate nothing");
 }
 
 # 2.0.1: compute_gradient with `parameters` or `out` over the tape's own storage, on a tape built through hisab's
